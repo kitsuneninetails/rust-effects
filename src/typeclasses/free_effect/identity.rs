@@ -25,11 +25,7 @@ where
     }
 }
 
-impl<M, U> FreeEffect for Identity<M, U>
-where
-    U: Send,
-    M: Monad<U>,
-{
+impl<M: Monad<U>, U: Send> FreeEffect for Identity<M, U> {
     type InU = U;
     type OutU = U;
     type In = M;

@@ -1,4 +1,4 @@
-use crate::prelude::typeclasses::*;
+use crate::{prelude::typeclasses::*, typeclasses::applicative_functor::ApplicativeFunctor};
 use futures::future::{BoxFuture, Shared, lazy};
 use futures_util::FutureExt;
 
@@ -117,6 +117,8 @@ where
 
 #[cfg(test)]
 mod test {
+    use crate::typeclasses::applicative_functor::seq;
+
     use super::*;
 
     #[tokio::test]

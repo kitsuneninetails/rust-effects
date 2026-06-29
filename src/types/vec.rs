@@ -1,4 +1,4 @@
-use crate::prelude::typeclasses::*;
+use crate::{prelude::typeclasses::*, typeclasses::applicative_functor::ApplicativeFunctor};
 
 impl<A> Monoid for Vec<A> {
     fn empty() -> Self {
@@ -53,6 +53,8 @@ impl<T: Send, U: Send> Monad<U> for Vec<T> {
 
 #[cfg(test)]
 mod test {
+    use crate::typeclasses::applicative_functor::seq;
+
     use super::*;
 
     #[test]

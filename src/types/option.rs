@@ -1,4 +1,4 @@
-use crate::prelude::typeclasses::*;
+use crate::{prelude::typeclasses::*, typeclasses::applicative_functor::ApplicativeFunctor};
 
 impl<A: Monoid> Monoid for Option<A> {
     fn empty() -> Self {
@@ -74,6 +74,8 @@ impl<T: Send, U: Send> Monad<U> for Option<T> {
 
 #[cfg(test)]
 mod test {
+    use crate::typeclasses::applicative_functor::seq;
+
     use super::*;
 
     #[test]
