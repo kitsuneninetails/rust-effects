@@ -1,10 +1,10 @@
-use crate::typeclasses::{free_effect::FreeEffect, monad::Monad};
+use crate::typeclasses::{SyncSafe, free_effect::FreeEffect, monad::Monad};
 
-trait CloneableFn<T, U, In>: Fn(T) -> In::MonadOut + Send
+trait CloneableFn<T, U, In>: Fn(T) -> In::MonadOut<U> + Send + Sync
 where
-    In: Monad<U> + Send,
+    In: Monad + Send,
     T: Send,
-    U: Send,
+    U: SyncSafe,
 {
     fn clone_box<'a>(&self) -> Box<dyn 'a + CloneableFn<T, U, In>>
     where
@@ -13,10 +13,10 @@ where
 
 impl<F, T, U, In> CloneableFn<T, U, In> for F
 where
-    In: Monad<U> + Send,
+    In: Monad + Send,
     T: Send,
-    U: Send,
-    F: Fn(T) -> In::MonadOut + Clone + Send,
+    U: SyncSafe,
+    F: Fn(T) -> In::MonadOut<U> + Clone + Send + Sync,
 {
     fn clone_box<'a>(&self) -> Box<dyn 'a + CloneableFn<T, U, In>>
     where
@@ -27,9 +27,9 @@ where
 }
 impl<'a, T, U, In> Clone for Box<dyn 'a + CloneableFn<T, U, In>>
 where
-    In: 'a + Monad<U> + Send,
+    In: 'a + Monad + Send,
     T: 'a + Send,
-    U: 'a + Send,
+    U: 'a + SyncSafe,
 {
     fn clone(&self) -> Self {
         (**self).clone_box()
@@ -39,20 +39,20 @@ where
 #[derive(Clone)]
 pub struct FreeBind<T, U, In>
 where
-    In: 'static + Monad<U> + Send,
+    In: 'static + Monad + Send,
     T: 'static + Send,
-    U: 'static + Send,
+    U: SyncSafe,
 {
     func: Box<dyn CloneableFn<T, U, In>>,
 }
 
 impl<T, U, In> FreeBind<T, U, In>
 where
-    In: Monad<U> + Send,
+    In: Monad + Send,
     T: Send,
-    U: Send,
+    U: SyncSafe,
 {
-    pub fn new(func: impl Fn(T) -> In::MonadOut + Send + Clone + 'static) -> FreeBind<T, U, In> {
+    pub fn new(func: impl Fn(T) -> In::MonadOut<U> + SyncSafe) -> FreeBind<T, U, In> {
         FreeBind {
             func: Box::new(func),
         }
@@ -61,14 +61,12 @@ where
 
 impl<T, U, In> FreeEffect for FreeBind<T, U, In>
 where
-    In: Monad<U, MonadT = T> + Send + 'static,
+    In: Monad<T = T> + SyncSafe,
     T: Send + 'static,
-    U: Send + 'static,
+    U: SyncSafe,
 {
-    type InU = U;
-    type OutU = U;
     type In = In;
-    type Out = In::MonadOut;
+    type Out = In::MonadOut<U>;
     fn fold(&self, source: Self::In) -> Self::Out {
         Self::In::bind(source, self.func.clone())
     }

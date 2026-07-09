@@ -1,4 +1,4 @@
-use crate::{prelude::typeclasses::*, typeclasses::applicative_functor::ApplicativeFunctor};
+use crate::prelude::typeclasses::*;
 use futures::future::{BoxFuture, Shared, lazy};
 use futures_util::FutureExt;
 
@@ -7,7 +7,7 @@ pub struct CFuture<A> {
     inner: Shared<BoxFuture<'static, A>>,
 }
 
-impl<A: Clone + Sync + Send + 'static> CFuture<A> {
+impl<A: Clone + Send + Sync + 'static> CFuture<A> {
     pub fn lazy(val: A) -> CFuture<A> {
         CFuture::new(lazy(|_| val))
     }
@@ -32,12 +32,12 @@ where
     }
 }
 
-unsafe impl<A> Send for CFuture<A> where A: Clone + Send + Sync {}
-unsafe impl<A> Sync for CFuture<A> where A: Clone + Send + Sync {}
+unsafe impl<A> Send for CFuture<A> where A: Clone + Send {}
+unsafe impl<A> Sync for CFuture<A> where A: Clone + Send {}
 
 impl<A> Monoid for CFuture<A>
 where
-    A: Monoid + Clone + Send + Sync + 'static,
+    A: Monoid + Clone + Sync + Send + 'static,
 {
     fn empty() -> Self {
         CFuture::lazy(A::empty())
@@ -65,52 +65,58 @@ where
     }
 }
 
-impl<T, U> Functor<U> for CFuture<T>
+impl<T> Functor for CFuture<T>
 where
     T: Send + Sync + Clone + 'static,
-    U: Send + Sync + Clone + 'static,
 {
-    type FuncT = T;
-    type FunctorOut = CFuture<U>;
-    fn fmap(m: Self, func: impl FnOnce(T) -> U + Send + 'static) -> Self::FunctorOut {
+    type T = T;
+    type Out<U: Send + Sync + Clone + 'static> = CFuture<U>;
+    fn fmap<U: Send + Sync + Clone + 'static>(
+        m: Self,
+        func: impl FnOnce(T) -> U + Send + 'static,
+    ) -> Self::Out<U> {
         CFuture::new(m.map(func))
     }
 }
 
-impl<T, U> Applicative<U> for CFuture<T>
+impl<T> Applicative for CFuture<T>
 where
     T: Send + Sync + Clone + 'static,
-    U: Send + Sync + Clone + 'static,
 {
-    type AppT = T;
     fn pure(a: T) -> Self {
         CFuture::lazy(a)
     }
 }
 
-impl<F, T, U> ApplicativeFunctor<F, U> for CFuture<T>
+impl<T> ApplicativeFunctor for CFuture<T>
 where
-    F: Fn(T) -> U + Sync + Send + Clone + 'static,
-    T: Send + Clone + Sync + 'static,
-    U: Send + Clone + Sync + 'static,
+    T: Send + Sync + Clone + 'static,
 {
-    type AppFuncT = T;
-    type AppFuncOut = CFuture<U>;
-    type AppFuncFn = CFuture<F>;
-    fn seq(m: Self, func: Self::AppFuncFn) -> Self::AppFuncOut {
+    type AppFuncFn<
+        Func: Fn(Self::T) -> U + Send + Sync + Clone + 'static,
+        U: Send + Sync + Clone + 'static,
+    > = CFuture<Func>;
+    fn seq<
+        Func: Fn(Self::T) -> U + Send + Sync + Clone + 'static,
+        U: Send + Sync + Clone + 'static,
+    >(
+        m: Self,
+        func: Self::AppFuncFn<Func, U>,
+    ) -> Self::Out<U> {
         let in_f = func;
         CFuture::new(async { in_f.await(m.await) })
     }
 }
 
-impl<T, U> Monad<U> for CFuture<T>
+impl<T> Monad for CFuture<T>
 where
     T: Send + Sync + Clone + 'static,
-    U: Send + Sync + Clone + 'static,
 {
-    type MonadT = T;
-    type MonadOut = CFuture<U>;
-    fn bind(m: Self, func: impl FnOnce(T) -> Self::MonadOut + Send + 'static) -> Self::MonadOut {
+    type MonadOut<U: crate::typeclasses::SyncSafe> = Self::Out<U>;
+    fn bind<U: Send + Sync + Clone + 'static>(
+        m: Self,
+        func: impl Fn(Self::T) -> Self::Out<U> + Send + Sync + Clone + 'static,
+    ) -> Self::Out<U> {
         CFuture::new(m.then(func))
     }
 }
@@ -173,9 +179,7 @@ mod test {
         assert_eq!(seq(CFuture::lazy(3), func).await, 7);
     }
 
-    fn empty_if_even<'a, M: Monad<u32, MonadT = u32> + Monoid + Applicative<u32>>(
-        input: String,
-    ) -> M {
+    fn empty_if_even<'a, M: Monad<T = u32> + Monoid>(input: String) -> M {
         if input.len() % 2 == 0 {
             M::empty()
         } else {
@@ -200,7 +204,7 @@ mod test {
     }
     #[tokio::test]
     async fn test_lift1_future() {
-        let new_func = lift_m1::<CFuture<_>, _>(add4);
+        let new_func = lift_m1::<CFuture<_>, _, _>(add4);
         assert_eq!(new_func(CFuture::lazy(3)).await, 7);
     }
 
@@ -209,7 +213,7 @@ mod test {
     }
     #[tokio::test]
     async fn test_lift2_future() {
-        let new_func = lift_m2::<CFuture<_>, _, _>(add2);
+        let new_func = lift_m2::<CFuture<_>, _, _, _>(add2);
         assert_eq!(new_func(CFuture::lazy(3), CFuture::lazy(4)).await, 7);
     }
 }

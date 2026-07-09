@@ -36,8 +36,6 @@ where
     CurrEff: FreeEffect<In = NestEff::Out>,
     NestEff: FreeEffect,
 {
-    type InU = NestEff::InU;
-    type OutU = CurrEff::OutU;
     type In = NestEff::In;
     type Out = CurrEff::Out;
     fn fold(&self, source: Self::In) -> Self::Out {

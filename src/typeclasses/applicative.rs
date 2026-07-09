@@ -53,9 +53,8 @@ use crate::typeclasses::functor::Functor;
 /// the default parameter can be used to declare the `U` type as (), but this will also
 /// force the inherited Functor's `U` type to also be (), which may have kick-down
 /// effects if `fmap` is to be called on this Applicative instance.
-pub trait Applicative<U = ()>: Functor<U, FuncT = Self::AppT> {
-    type AppT;
-    fn pure(a: Self::AppT) -> Self;
+pub trait Applicative: Functor {
+    fn pure(a: Self::T) -> Self;
 }
 
 /// Global `pure` function
@@ -101,7 +100,7 @@ pub trait Applicative<U = ()>: Functor<U, FuncT = Self::AppT> {
 ///   use rust_effects::{prelude::pure};
 ///   assert_eq!(pure![Option](2), Some(2));
 /// ```
-pub fn pure<A: Applicative>(t: A::AppT) -> A {
+pub fn pure<A: Applicative>(t: A::T) -> A {
     A::pure(t)
 }
 
@@ -113,10 +112,12 @@ macro_rules! pure {
 }
 #[cfg(test)]
 mod test {
+    use crate::types::cfuture::CFuture;
+
     use super::*;
 
-    #[test]
-    fn test_pure_macro() {
-        assert_eq!(pure![Option](33), Some(33));
+    #[tokio::test]
+    async fn test_pure_macro() {
+        assert_eq!(pure![CFuture](33).await, 33);
     }
 }

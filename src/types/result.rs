@@ -1,4 +1,4 @@
-use crate::{prelude::typeclasses::*, typeclasses::applicative_functor::ApplicativeFunctor};
+use crate::{prelude::typeclasses::*, typeclasses::SyncSafe};
 
 impl<A: Monoid, E: Monoid> Monoid for Result<A, E> {
     fn empty() -> Self {
@@ -28,38 +28,39 @@ impl<A: Monoid, E: Monoid> Semigroup for Result<A, E> {
     }
 }
 
-impl<T, U, E> Functor<U> for Result<T, E> {
-    type FuncT = T;
-    type FunctorOut = Result<U, E>;
-    fn fmap(m: Self, func: impl FnOnce(T) -> U + Send) -> Self::FunctorOut {
+impl<T: SyncSafe, E: SyncSafe> Functor for Result<T, E> {
+    type T = T;
+    type Out<U: SyncSafe> = Result<U, E>;
+    fn fmap<U: SyncSafe>(m: Self, func: impl FnOnce(T) -> U + Send) -> Self::Out<U> {
         m.map(func)
     }
 }
 
-impl<T, U, E> Applicative<U> for Result<T, E> {
-    type AppT = T;
+impl<T: SyncSafe, E: SyncSafe> Applicative for Result<T, E> {
     fn pure(a: T) -> Self {
         Ok(a)
     }
 }
 
-impl<F, T, U, E> ApplicativeFunctor<F, U> for Result<T, E>
+impl<T, E: SyncSafe> ApplicativeFunctor for Result<T, E>
 where
-    F: Fn(T) -> U,
-    T: Send + Clone,
+    T: SyncSafe,
 {
-    type AppFuncT = T;
-    type AppFuncOut = Result<U, E>;
-    type AppFuncFn = Result<F, E>;
-    fn seq(m: Self, func: Self::AppFuncFn) -> Self::AppFuncOut {
+    type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = Result<Func, E>;
+    fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
+        m: Self,
+        func: Self::AppFuncFn<Func, U>,
+    ) -> Self::Out<U> {
         func.and_then(|f| m.map(|t| f(t)))
     }
 }
 
-impl<T, U: Send, E: Send> Monad<U> for Result<T, E> {
-    type MonadT = T;
-    type MonadOut = Result<U, E>;
-    fn bind(m: Self, func: impl FnOnce(T) -> Self::MonadOut + Send) -> Self::MonadOut {
+impl<T: SyncSafe, E: SyncSafe> Monad for Result<T, E> {
+    type MonadOut<U: crate::typeclasses::SyncSafe> = Self::Out<U>;
+    fn bind<U: SyncSafe>(
+        m: Self,
+        func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
+    ) -> Self::Out<U> {
         m.and_then(func)
     }
 }
@@ -123,7 +124,7 @@ mod test {
         assert!(seq(Err(()), func_none.ok_or(())).is_err());
     }
 
-    fn empty_if_even<M: Monad<u32, MonadT = u32> + Monoid + Applicative<u32>>(input: String) -> M {
+    fn empty_if_even<M: Monad<T = u32> + Monoid>(input: String) -> M {
         if input.len() % 2 == 0 {
             M::empty()
         } else {
@@ -146,7 +147,7 @@ mod test {
     }
     #[test]
     fn test_lift1_result() {
-        let new_func = lift_m1::<Result<_, ()>, _>(add4);
+        let new_func = lift_m1::<Result<_, ()>, _, _>(add4);
         assert_eq!(new_func(Ok(3)), Ok(7));
         assert!(new_func(Err(())).is_err());
     }
@@ -156,7 +157,7 @@ mod test {
     }
     #[test]
     fn test_lift2_result() {
-        let new_func = lift_m2::<Result<_, ()>, _, _>(add2);
+        let new_func = lift_m2::<Result<_, ()>, _, _, _>(add2);
         assert_eq!(new_func(Ok(3), Ok(4)), Ok(7));
         assert!(new_func(Ok(3), Err(())).is_err());
         assert!(new_func(Err(()), Ok(4)).is_err());

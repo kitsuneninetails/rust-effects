@@ -1,33 +1,26 @@
 use std::marker::PhantomData;
 
-use crate::typeclasses::monad::Monad;
+use crate::typeclasses::{SyncSafe, monad::Monad};
 
 use super::FreeEffect;
 
-pub struct Identity<M, U>
+pub struct Identity<M>
 where
-    M: Monad<U>,
+    M: Monad,
 {
-    _ph1: PhantomData<U>,
     _ph2: PhantomData<M>,
 }
 
-impl<M, U> Identity<M, U>
+impl<M> Identity<M>
 where
-    U: Send,
-    M: Monad<U>,
+    M: Monad,
 {
     pub fn new() -> Self {
-        Identity {
-            _ph1: PhantomData,
-            _ph2: PhantomData,
-        }
+        Identity { _ph2: PhantomData }
     }
 }
 
-impl<M: Monad<U>, U: Send> FreeEffect for Identity<M, U> {
-    type InU = U;
-    type OutU = U;
+impl<M: Monad> FreeEffect for Identity<M> {
     type In = M;
     type Out = M;
     fn fold(&self, source: Self::In) -> Self::Out {
@@ -41,7 +34,7 @@ mod test {
 
     #[test]
     fn test_identity() {
-        let id = Identity::<Option<u32>, u32>::new();
+        let id = Identity::<Option<u32>>::new();
         let input = Some(33u32);
         let out = id.fold(input);
         assert_eq!(input, out);

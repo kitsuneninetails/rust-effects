@@ -17,9 +17,9 @@ where
     })
 }
 
-pub fn bar<F>(input: impl Functor<String, FuncT = u32, FunctorOut = F>) -> F
+pub fn bar<F>(input: impl Functor<String, T = u32, Out = F>) -> F
 where
-    F: Functor<(), FuncT = String> + Monoid + 'static,
+    F: Functor<(), T = String> + Monoid + 'static,
 {
     Functor::fmap(
         input,
@@ -76,4 +76,12 @@ async fn main() {
     println!("FREE output: {:?}", free.fold_map(startv));
 }
 
-fn free_func() {}
+async fn free_func() {
+    let foo = 54;
+    let foo2 = 55;
+    let foo_fn = |a| async { foo + a };
+    let foo_afn = async |a| a + foo2;
+    let ap = 2;
+    let a = foo_fn(ap);
+    let b = foo_afn(4);
+}

@@ -3,29 +3,27 @@ pub mod option;
 pub mod result;
 pub mod vec;
 
-use crate::typeclasses::{applicative::Applicative, functor::Functor, monad::Monad};
+use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor, monad::Monad};
 
-impl<U> Functor<U> for () {
-    type FuncT = ();
-    type FunctorOut = ();
-    fn fmap(m: Self, _func: impl Fn(()) -> U + Send + 'static) -> Self::FunctorOut {
+impl Functor for () {
+    type T = ();
+    type Out<U: SyncSafe> = ();
+    fn fmap<U: SyncSafe>(m: Self, _func: impl Fn(()) -> U + SyncSafe) -> Self::Out<U> {
         m
     }
 }
-impl<U> Applicative<U> for () {
-    type AppT = ();
+impl Applicative for () {
     fn pure(_a: ()) -> Self {
         ()
     }
 }
 
 impl Monad for () {
-    type MonadT = ();
-    type MonadOut = ();
-    fn bind(
+    type MonadOut<U: crate::typeclasses::SyncSafe> = Self::Out<U>;
+    fn bind<U: SyncSafe>(
         m: Self,
-        _func: impl Fn(Self::AppT) -> Self::MonadOut + Send + 'static,
-    ) -> Self::MonadOut {
+        _func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
+    ) -> Self::Out<U> {
         m
     }
 }

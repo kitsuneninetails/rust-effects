@@ -1,4 +1,4 @@
-use crate::{prelude::typeclasses::*, typeclasses::applicative_functor::ApplicativeFunctor};
+use crate::{prelude::typeclasses::*, typeclasses::SyncSafe};
 
 impl<A> Monoid for Vec<A> {
     fn empty() -> Self {
@@ -13,40 +13,41 @@ impl<A> Semigroup for Vec<A> {
     }
 }
 
-impl<T, U: Send> Functor<U> for Vec<T> {
-    type FuncT = T;
-    type FunctorOut = Vec<U>;
-    fn fmap(m: Self, func: impl Fn(T) -> U + Send) -> Self::FunctorOut {
+impl<T: SyncSafe> Functor for Vec<T> {
+    type T = T;
+    type Out<U: SyncSafe> = Vec<U>;
+    fn fmap<U: SyncSafe>(m: Self, func: impl Fn(T) -> U + Send) -> Self::Out<U> {
         m.into_iter().map(func).collect()
     }
 }
 
-impl<T: Send, U: Send> Applicative<U> for Vec<T> {
-    type AppT = T;
+impl<T: SyncSafe> Applicative for Vec<T> {
     fn pure(a: T) -> Self {
         vec![a]
     }
 }
 
-impl<F, T, U: Send> ApplicativeFunctor<F, U> for Vec<T>
+impl<T: SyncSafe> ApplicativeFunctor for Vec<T>
 where
-    F: Fn(T) -> U,
     T: Send + Clone,
 {
-    type AppFuncT = T;
-    type AppFuncOut = Vec<U>;
-    type AppFuncFn = Vec<F>;
-    fn seq(m: Self, func: Self::AppFuncFn) -> Self::AppFuncOut {
+    type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = Vec<Func>;
+    fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
+        m: Self,
+        func: Self::AppFuncFn<Func, U>,
+    ) -> Self::Out<U> {
         func.iter()
             .flat_map(|f| m.iter().map(|i| f(i.clone())).collect::<Vec<U>>())
             .collect()
     }
 }
 
-impl<T: Send, U: Send> Monad<U> for Vec<T> {
-    type MonadT = T;
-    type MonadOut = Vec<U>;
-    fn bind(m: Self, func: impl Fn(T) -> Self::MonadOut + Send) -> Self::MonadOut {
+impl<T: SyncSafe> Monad for Vec<T> {
+    type MonadOut<U: crate::typeclasses::SyncSafe> = Self::Out<U>;
+    fn bind<U: SyncSafe>(
+        m: Self,
+        func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
+    ) -> Self::Out<U> {
         m.into_iter().flat_map(func).collect()
     }
 }
@@ -87,11 +88,11 @@ mod test {
 
     #[test]
     fn test_seq_vec() {
-        let func: Vec<Box<dyn Fn(u32) -> u32>> = vec![Box::new(|x| x + 2), Box::new(|x| x + 3)];
+        let func = vec![|x| x + 2, |x| x + 3];
         assert_eq!(seq(vec![3u32, 4, 5], func), vec![5, 6, 7, 6, 7, 8]);
     }
 
-    fn empty_if_even<M: Monad<u32, MonadT = u32> + Monoid + Applicative<u32>>(input: String) -> M {
+    fn empty_if_even<M: Monad<T = u32> + Monoid>(input: String) -> M {
         if input.len() % 2 == 0 {
             M::empty()
         } else {
@@ -114,7 +115,7 @@ mod test {
 
     #[test]
     fn test_lift1_vec() {
-        let new_func = lift_m1::<Vec<_>, _>(add4);
+        let new_func = lift_m1::<Vec<_>, _, _>(add4);
         assert_eq!(new_func(vec![2, 3, 4]), vec![6, 7, 8]);
         assert!(new_func(vec![]).is_empty());
     }
@@ -124,7 +125,7 @@ mod test {
     }
     #[test]
     fn test_lift2_vec() {
-        let new_func = lift_m2::<Vec<_>, _, _>(add2);
+        let new_func = lift_m2::<Vec<_>, _, _, _>(add2);
         assert_eq!(
             new_func(vec![1, 2, 3], vec![4, 5, 6]),
             vec![5, 6, 7, 6, 7, 8, 7, 8, 9]

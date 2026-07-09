@@ -1,3 +1,5 @@
+use crate::typeclasses::SyncSafe;
+
 /// The Functor typeclass
 ///
 /// Functors are a mapping from one mathematical category to another.  In software
@@ -36,10 +38,10 @@
 ///   }
 /// }
 /// ```
-pub trait Functor<U = ()> {
-    type FuncT;
-    type FunctorOut: Functor<U>;
-    fn fmap(m: Self, func: impl Fn(Self::FuncT) -> U + Send + 'static) -> Self::FunctorOut;
+pub trait Functor {
+    type T: SyncSafe;
+    type Out<U: SyncSafe>: Functor + SyncSafe;
+    fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + SyncSafe) -> Self::Out<U>;
 }
 
 /// Global `fmap` function
@@ -67,10 +69,7 @@ pub trait Functor<U = ()> {
 ///  assert_eq!(fmap(Some(3), |i| i + 4), Some(7));
 ///  assert_eq!(fmap(vec![3, 4], |i| i + 4), vec![7, 8]);
 /// ```
-pub fn fmap<A: Functor<U>, U>(
-    a: A,
-    func: impl Fn(A::FuncT) -> U + Send + 'static,
-) -> A::FunctorOut {
+pub fn fmap<A: Functor, U: SyncSafe>(a: A, func: impl Fn(A::T) -> U + SyncSafe) -> A::Out<U> {
     A::fmap(a, func)
 }
 
