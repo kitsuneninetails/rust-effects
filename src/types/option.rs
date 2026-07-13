@@ -1,4 +1,4 @@
-use crate::{prelude::typeclasses::*, typeclasses::applicative_functor::ApplicativeFunctor};
+use crate::prelude::*;
 
 impl<A: Monoid> Monoid for Option<A> {
     fn empty() -> Self {
@@ -28,46 +28,46 @@ impl<A: Monoid> Semigroup for Option<A> {
     }
 }
 
-impl<T, U> Functor<U> for Option<T> {
-    type FuncT = T;
-    type FunctorOut = Option<U>;
-    fn fmap(m: Self, func: impl FnOnce(T) -> U + Send) -> Self::FunctorOut {
+impl<T: SyncSafe> Functor for Option<T> {
+    type T = T;
+    type Out<U: SyncSafe> = Option<U>;
+    fn fmap<U: SyncSafe>(m: Self, func: impl FnOnce(T) -> U + SyncSafe) -> Self::Out<U> {
         m.map(func)
     }
 }
 
-impl<T, U> Applicative<U> for Option<T> {
-    type AppT = T;
+impl<T: SyncSafe> Applicative for Option<T> {
     fn pure(a: T) -> Self {
         Some(a)
     }
 }
 
-impl<F, T, U> ApplicativeFunctor<F, U> for Option<T>
+impl<T> ApplicativeFunctor for Option<T>
 where
-    F: Fn(T) -> U,
-    T: Send + Clone,
+    T: SyncSafe,
 {
-    type AppFuncT = T;
-    type AppFuncOut = Option<U>;
-    type AppFuncFn = Option<F>;
-    fn seq(m: Self, func: Self::AppFuncFn) -> Self::AppFuncOut {
-        func.and_then(|f| m.map(|t| f(t)))
+    type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = Option<Func>;
+    fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
+        m: Self,
+        func: Self::AppFuncFn<Func, U>,
+    ) -> Self::Out<U> {
+        func.and_then(|f| m.map(f))
     }
 }
 
 // impl<T: Send, U: Send> Monad for HktOption<T, U> {
 //     type MonadU = U;
 //     type MonadT = T;
-//     type MonadOut = Option<U>;
-//     fn bind(m: Self, func: impl FnOnce(Self::MonadT) -> Self::MonadOut + Send) -> Self::MonadOut {
+//     type Out = Option<U>;
+//     fn bind(m: Self, func: impl FnOnce(Self::MonadT) -> Self::Out + Send) -> Self::Out {
 //         m.and_then(func)
 //     }
 // }
-impl<T: Send, U: Send> Monad<U> for Option<T> {
-    type MonadT = T;
-    type MonadOut = Option<U>;
-    fn bind(m: Self, func: impl FnOnce(Self::MonadT) -> Self::MonadOut + Send) -> Self::MonadOut {
+impl<T: SyncSafe> Monad for Option<T> {
+    fn bind<U: SyncSafe>(
+        m: Self,
+        func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
+    ) -> Self::Out<U> {
         m.and_then(func)
     }
 }
@@ -127,7 +127,7 @@ mod test {
         assert!(seq(None, func_none).is_none());
     }
 
-    fn empty_if_even<M: Monad<u32, MonadT = u32> + Monoid + Applicative<u32>>(input: String) -> M {
+    fn empty_if_even<M: Monad<T = u32> + Monoid>(input: String) -> M {
         if input.len() % 2 == 0 {
             M::empty()
         } else {
@@ -147,20 +147,20 @@ mod test {
     }
     #[test]
     fn test_lift1_option() {
-        let new_func = lift_m1::<Option<_>, _>(add4);
+        let new_func = lift_m1::<Option<_>, _, _>(add4);
         assert_eq!(new_func(Some(3)), Some(7));
         assert!(new_func(None).is_none());
     }
     #[test]
     fn test_lift1_option_closure() {
         let add4_closure = |x: u32| x + 4;
-        let new_func = lift_m1::<Option<_>, _>(add4_closure);
+        let new_func = lift_m1::<Option<_>, _, _>(add4_closure);
         assert_eq!(new_func(Some(3)), Some(7));
         assert!(new_func(None).is_none());
     }
     #[test]
     fn test_lift1_option_closure_as_param() {
-        let new_func = lift_m1::<Option<_>, _>(|x: u32| x + 4);
+        let new_func = lift_m1::<Option<_>, _, _>(|x: u32| x + 4);
         assert_eq!(new_func(Some(3)), Some(7));
         assert!(new_func(None).is_none());
     }
@@ -171,7 +171,7 @@ mod test {
 
     #[test]
     fn test_lift2_option() {
-        let new_func = lift_m2::<Option<_>, _, _>(add2);
+        let new_func = lift_m2::<Option<_>, _, _, _>(add2);
         assert_eq!(new_func(Some(3), Some(4)), Some(7));
         assert!(new_func(Some(3), None).is_none());
         assert!(new_func(None, Some(4)).is_none());

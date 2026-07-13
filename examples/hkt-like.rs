@@ -1,25 +1,24 @@
 use rust_effects::{
-    prelude::*,
-    typeclasses::free_effect::free::{self, free_bind, free_map, new_free},
-    types::cfuture::CFuture,
+    lift_m1, prelude::*, typeclasses::free_effect::free::new_free, types::cfuture::CFuture,
 };
 
-pub fn foo<'a, M>(input: impl Monad<u32, MonadT = String, MonadOut = M>) -> M
+pub fn foo<'a, M>(input: M) -> M::Out<u32>
 where
-    M: Monad<MonadT = u32> + Monoid + Applicative,
+    M: Monad<T = String> + Monoid + Applicative,
+    M::Out<u32>: Monad<T = u32> + Monoid,
 {
     Monad::bind(input, |a| {
         if a.len() % 2 == 1 {
-            M::pure(a.len() as u32)
+            M::Out::pure(a.len() as u32)
         } else {
-            M::empty()
+            M::Out::empty()
         }
     })
 }
 
-pub fn bar<F>(input: impl Functor<String, FuncT = u32, FunctorOut = F>) -> F
+pub fn bar<F>(input: impl Functor<T = u32, Out<String> = F>) -> F
 where
-    F: Functor<(), FuncT = String> + Monoid + 'static,
+    F: Functor<T = String> + Monoid + 'static,
 {
     Functor::fmap(
         input,
@@ -67,13 +66,9 @@ async fn main() {
     let startv = vec!["dog", "cat", "fox", "crow", "raven", "pigeon", "donkey"];
     let startv = lift_m1![Vec](str::to_string)(startv);
 
-    let free = new_free::<Vec<_>, u32>();
-    let free = free_bind(free, |i: String| {
-        vec![(i.len() as u32), (i.matches("o").count() as u32)]
-    });
-    let free = free_bind(free, |i| if i <= 4 { vec![i] } else { vec![] });
-    let free = free_map(free, |i| i.to_string());
+    let free = new_free::<Vec<_>>()
+        .free_bind(|i: String| vec![(i.len() as u32), (i.matches("o").count() as u32)])
+        .free_bind(|i| if i <= 4 { vec![i] } else { vec![] })
+        .free_map(|i| i.to_string());
     println!("FREE output: {:?}", free.fold_map(startv));
 }
-
-fn free_func() {}

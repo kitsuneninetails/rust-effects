@@ -20,7 +20,7 @@ where
             next_effect: effect1,
         }
     }
-    pub fn add<NewF: FreeEffect<In = CurrEff::Out>>(
+    pub fn add_eff<NewF: FreeEffect<In = CurrEff::Out>>(
         self,
         effect: NewF,
     ) -> EffectList<NewF, EffectList<CurrEff, NestEff>> {
@@ -36,13 +36,9 @@ where
     CurrEff: FreeEffect<In = NestEff::Out>,
     NestEff: FreeEffect,
 {
-    type InU = NestEff::InU;
-    type OutU = CurrEff::OutU;
     type In = NestEff::In;
     type Out = CurrEff::Out;
     fn fold(&self, source: Self::In) -> Self::Out {
-        let folded_monad = self.next_effect.fold(source);
-        let out = self.curr_effect.fold(folded_monad);
-        out
+        self.curr_effect.fold(self.next_effect.fold(source))
     }
 }

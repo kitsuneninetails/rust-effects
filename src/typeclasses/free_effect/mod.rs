@@ -4,17 +4,13 @@ pub mod free_bind;
 pub mod free_map;
 pub mod identity;
 
-use crate::typeclasses::monad::Monad;
+use crate::typeclasses::{SyncSafe, monad::Monad};
 
 pub trait FreeEffect {
-    /// Output type to the effect's input monad
-    type InU;
-    /// Output type to the effect's output monad
-    type OutU;
     /// Input monad for the effect
-    type In: Monad<Self::InU>;
+    type In: Monad + SyncSafe;
     /// Output monad for the effect
-    type Out: Monad<Self::OutU>;
+    type Out: Monad + SyncSafe;
     /// Effect's Conversion function from input to output monad
     fn fold(&self, source: Self::In) -> Self::Out;
 }
@@ -24,7 +20,7 @@ mod test {
     use super::*;
     use crate::{
         prelude::*,
-        typeclasses::free_effect::free::{free_bind, free_map, new_free},
+        typeclasses::{SyncSafe, free_effect::free::new_free},
         types::cfuture::CFuture,
     };
     use free::Free;
@@ -44,10 +40,10 @@ mod test {
         let std_step2 = fmap(std_step1, |a| a.len());
         let standard_out = bind(std_step2, only_evens);
 
-        let free = new_free::<Vec<_>, ()>();
-        let free = free_map(free, str::to_string);
-        let free = free_map(free, |a: String| a.len());
-        let free = free_bind(free, only_evens);
+        let free = new_free::<Vec<_>>()
+            .free_map(str::to_string)
+            .free_map(|a: String| a.len())
+            .free_bind(only_evens);
         let out = free.fold_map(vec!["fox", "horse", "ox", "crow", "mouse", "donkey"]);
 
         println!("Standard out = {:?}", standard_out);
@@ -57,48 +53,59 @@ mod test {
         // let standard_out: Vec<usize> = freec.fold_map();
     }
 
-    fn only_evens<M: Monad<MonadT = u32> + Monoid>(a: M::AppT) -> M {
-        if a % 2 == 0 { M::pure(a) } else { M::empty() }
+    fn add_4_if_div_by_3<M>(input: u32) -> M
+    where
+        M: Monad<T = u32> + SyncSafe + Monoid,
+    {
+        if input % 3 == 0 {
+            M::pure(input + 4)
+        } else {
+            M::empty()
+        }
     }
 
-    fn free_function<M, Out, Out2, Out3, Out4>() -> Free<impl FreeEffect<In = M, Out = Out4>>
+    fn free_function<M, M2, M3, M4, Out>() -> Free<impl FreeEffect<In = M, Out = Out>>
     where
-        M: Monad<u32, MonadT = &'static str, MonadOut = Out> + Send + 'static,
-        M::MonadT: Send + 'static,
-        Out: Send + 'static + Monad<u32, MonadT = u32, MonadOut = Out2>,
-        Out2: Send + 'static + Monad<u32, MonadT = u32, MonadOut = Out3>,
-        Out3: Send + 'static + Monad<u32, MonadT = u32, MonadOut = Out4>,
-        Out4: Send + 'static + Monad<MonadT = u32> + Monoid,
+        M: Monad<T = &'static str, Out<M2::T> = M2> + SyncSafe,
+        M2: Monad<T = u32, Out<M3::T> = M3> + Monoid + SyncSafe,
+        M3: Monad<T = u32, Out<M4::T> = M4> + Monoid + SyncSafe,
+        M4: Monad<T = u32, Out<Out::T> = Out> + Monoid + SyncSafe,
+        Out: Monad<T = String> + Monoid + SyncSafe,
     {
-        let free = new_free::<M, u32>();
-        let free = free_map(free, |a| a.len() as u32);
-        let free = free_map(free, |a| a + 4);
-        let free = free_map(free, |a| a + 4);
-        let free = free_bind(free, only_evens);
-        free
+        new_free::<M>()
+            .free_bind(|a: &'static str| {
+                if a.len() % 2 == 0 {
+                    M2::pure(a.len() as u32)
+                } else {
+                    M2::empty()
+                }
+            })
+            .free_bind(add_4_if_div_by_3::<M3>)
+            .free_bind(M4::pure)
+            .free_map(|a: u32| format!("{a}"))
     }
 
     #[tokio::test]
     async fn test_free_function() {
         let free = free_function();
-        let input = vec!["fox", "horse", "ox", "crow", "mouse", "donkey"];
-        let out: Vec<u32> = free.fold_map(input);
+        let input = vec!["x", "xx", "xxx", "xxxx", "xxxxx", "xxxxxx", "xxxxxxx"];
+        let out: Vec<String> = free.fold_map(input);
 
         println!("Free out = {:?}", out);
-        assert_eq!(out, vec![10, 12, 14]);
+        assert_eq!(out, vec!["10".to_string()]);
 
         let free = free_function();
-        let out = free.fold_map(Some("rabbit"));
-        assert_eq!(out, Some(14));
+        let out: Option<String> = free.fold_map(Some("rabbit"));
+        assert_eq!(out, Some("10".to_string()));
         let out = free.fold_map(Some("fox"));
         assert_eq!(out, None);
         let out = free.fold_map(None);
         assert_eq!(out, None);
 
         let free = free_function();
-        let out = free.fold_map(CFuture::lazy("rabbit"));
-        assert_eq!(out.await, 14);
+        let out: CFuture<String> = free.fold_map(CFuture::lazy("rabbit"));
+        assert_eq!(out.await, "10".to_string());
         let out = free.fold_map(CFuture::lazy("fox"));
-        assert_eq!(out.await, 0);
+        assert_eq!(out.await, "4".to_string());
     }
 }

@@ -1,4 +1,4 @@
-use crate::typeclasses::{applicative::Applicative, functor::Functor};
+use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor};
 
 /// Applicative typeclass (Applicative Functor)
 ///
@@ -7,44 +7,40 @@ use crate::typeclasses::{applicative::Applicative, functor::Functor};
 /// this sequencing.  `ApplicativeFunctor` is separate from the main `Applicative``
 /// typeclass due to the type parameters necessary to allow for the function.
 ///
-/// To derive this type class, one must declare the types `AppFuncOut` and `AppFuncFn`.
-/// Respectively, these are the Output result of the `seq` function (almost always
-/// the same as the deriving type with a <U> type parameter) and the function/closure
-/// type (almost always same as the deriving type with an <F> parameter).  The `AppFuncT`
-/// type association must also be declared to be the contained type.  `U` is the
-/// generic type of the data contained in the output from `seq`.  The `F` type
-/// parameter holds the function/closure and must implement the `Fn` trait.
+/// To derive this type class, one must declare the `AppFuncFn` type.  This is the
+/// parameter to the `seq` function, and is already parameterized on the `Func` and `U`
+/// type parameters, which makes it simple for a deriving type to sepcify the
+/// `AppFuncFn` type simply as a container of type `Func`.
 ///
-/// After declaring the `AppFuncT`, `AppFuncOut`, and `AppFuncFn` types, an
-/// implementing type must then define the `seq` function.  THe type must also implement
-/// the `Applicative`(and hence `Functor`) traits.
+/// After declaring the `AppFuncFn` types, an implementing type must then
+/// define the `seq` function.  The type must also implement the `Applicative`
+/// (and hence `Functor`) traits.
 ///
 /// Example:
 /// ```rust
 /// use rust_effects::prelude::*;
+/// #[derive(Clone)]
 /// struct MyStruct<T>(T);
 ///
-/// impl<T, U> Functor<U> for MyStruct<T> {
-///   type FuncT = T;
-///   type FunctorOut = MyStruct<U>;
-///   fn fmap(m: Self, func: impl Fn(Self::FuncT) -> U + Send) -> Self::FunctorOut {
+/// impl<T: SyncSafe> Functor for MyStruct<T> {
+///   type T = T;
+///   type Out<U: SyncSafe> = MyStruct<U>;
+///   fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + Send) -> Self::Out<U> {
 ///     MyStruct(func(m.0))
 ///   }
 /// }
-/// impl<T, U> Applicative<U> for MyStruct<T> {
-///   type AppT = T;
-///   fn pure(a: Self::AppT) -> Self {
+/// impl<T: SyncSafe> Applicative for MyStruct<T> {
+///   fn pure(a: Self::T) -> Self {
 ///     MyStruct(a)
 ///   }
 /// }
-/// impl<F, T, U> ApplicativeFunctor<F, U> for MyStruct<T>
-/// where
-///     F: Fn(T) -> U,
-///     T: Send + Clone, {
-///   type AppFuncT = T;
-///   type AppFuncOut = MyStruct<U>;
-///   type AppFuncFn = MyStruct<F>;
-///   fn seq(m: Self, func: Self::AppFuncFn) -> Self::AppFuncOut  {
+/// impl<T: SyncSafe> ApplicativeFunctor for MyStruct<T>
+/// {
+///   type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = MyStruct<Func>;
+///   fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
+///       m: Self,
+///       func: Self::AppFuncFn<Func, U>,
+///     ) -> Self::Out<U> {
 ///     MyStruct(func.0(m.0))
 ///   }
 /// }
@@ -80,7 +76,7 @@ use crate::typeclasses::{applicative::Applicative, functor::Functor};
 ///
 /// ```rust
 ///  use rust_effects::prelude::*;
-///  fn add(a: u32) -> impl Fn(u32) -> u32 {
+///  fn add(a: u32) -> impl Fn(u32) -> u32 + Clone {
 ///    move |b| a + b
 ///  }
 ///  let res = seq(pure![Option](4), seq(pure![Option](3), pure![Option](add)));
@@ -88,12 +84,13 @@ use crate::typeclasses::{applicative::Applicative, functor::Functor};
 ///
 /// With `fmap`, this can only be done with unwrapping the options to pass it in
 /// to the next step procedurally.
-pub trait ApplicativeFunctor<Func: Fn(Self::AppFuncT) -> U, U = ()>: Applicative<U> {
-    type AppFuncT;
-    type AppFuncOut: Applicative<U>;
-    type AppFuncFn: Functor<U, FunctorOut = Self::AppFuncOut>;
+pub trait ApplicativeFunctor: Applicative {
+    type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>: Functor<T = Func>;
 
-    fn seq(m: Self, func: Self::AppFuncFn) -> Self::AppFuncOut;
+    fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
+        m: Self,
+        func: Self::AppFuncFn<Func, U>,
+    ) -> Self::Out<U>;
 }
 
 /// Global `seq` funtion.
@@ -113,10 +110,10 @@ pub trait ApplicativeFunctor<Func: Fn(Self::AppFuncT) -> U, U = ()>: Applicative
 /// use rust_effects::prelude::seq;
 /// assert_eq!(seq(Some(3), Some(|a| a + 3)), Some(6));
 /// ```
-pub fn seq<'a, A, M, U>(m: A, func: A::AppFuncFn) -> A::AppFuncOut
+pub fn seq<A, Func, U: SyncSafe>(m: A, func: A::AppFuncFn<Func, U>) -> A::Out<U>
 where
-    A: ApplicativeFunctor<M, U>,
-    M: Fn(A::AppFuncT) -> U,
+    A: ApplicativeFunctor,
+    Func: Fn(A::T) -> U + SyncSafe,
 {
     A::seq(m, func)
 }
@@ -124,28 +121,31 @@ where
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::prelude::fmap;
+    use crate::{prelude::typeclasses::fmap, types::cfuture::CFuture};
 
-    #[test]
-    fn test_two_param_seq() {
-        fn add(a: u32) -> impl Fn(u32) -> u32 {
+    #[tokio::test]
+    async fn test_two_param_seq() {
+        fn add(a: u32) -> impl Fn(u32) -> u32 + SyncSafe {
             move |b| a + b
         }
-        let res = seq(Some(4), seq(Some(3), Some(add)));
-        assert_eq!(res, Some(7));
+        let res = seq(CFuture::lazy(4), seq(CFuture::lazy(3), CFuture::lazy(add)));
+        assert_eq!(res.await, 7);
     }
 
-    #[test]
-    fn test_bad_two_param_fmap() {
+    #[tokio::test]
+    async fn test_bad_two_param_fmap() {
         // Have to have a curryable function for the example
-        fn add(a: u32) -> impl Fn(u32) -> u32 {
+        fn add(a: u32) -> impl Fn(u32) -> u32 + Clone {
             move |b| a + b
         }
 
         // Using Option for example
-        let add3 = fmap(Some(3u32), add); // Returns Some(impl Fn(u32) -> u32) = Some(|b| 3 + b)
-        let res = fmap(Some(4), add3.unwrap()); // Won't compile without .unwrap()
-        assert_eq!(res, Some(7));
-        assert_eq!(fmap(Some(4), fmap(Some(3), add).unwrap()), Some(7)); // Compact
+        let add3 = fmap(CFuture::lazy(3u32), add); // Returns Some(impl Fn(u32) -> u32) = Some(|b| 3 + b)
+        let res = fmap(CFuture::lazy(4), add3.await); // Won't compile without .unwrap()
+        assert_eq!(res.await, 7);
+        assert_eq!(
+            fmap(CFuture::lazy(4), fmap(CFuture::lazy(3), add).await).await,
+            7
+        ); // Compact
     }
 }

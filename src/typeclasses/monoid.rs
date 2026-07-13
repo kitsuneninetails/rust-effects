@@ -1,5 +1,4 @@
 use crate::typeclasses::semigroup::Semigroup;
-use paste::paste;
 
 /// The Monoid Typeclass
 ///
@@ -45,39 +44,107 @@ pub trait Monoid: Semigroup {
     }
 }
 
-#[macro_export]
-macro_rules! monoid_num_impl {
-    ($m:ty) => {
-        paste! {
-            impl Monoid for $m {
-                fn empty() -> Self {
-                    [<0 $m>]
-                }
-                fn empty_m() -> Self {
-                    [<1 $m>]
-                }
-            }
-        }
-    };
+impl Monoid for u64 {
+    fn empty() -> Self {
+        0u64
+    }
+    fn empty_m() -> Self {
+        1u64
+    }
 }
 
-monoid_num_impl! { u64 }
-monoid_num_impl! { u32 }
-monoid_num_impl! { u16 }
-monoid_num_impl! { u8 }
-monoid_num_impl! { i64 }
-monoid_num_impl! { i32 }
-monoid_num_impl! { i16 }
-monoid_num_impl! { i8 }
+impl Monoid for u32 {
+    fn empty() -> Self {
+        0u32
+    }
+    fn empty_m() -> Self {
+        1u32
+    }
+}
 
-monoid_num_impl! { f32 }
-monoid_num_impl! { f64 }
-monoid_num_impl! { usize }
+impl Monoid for u16 {
+    fn empty() -> Self {
+        0u16
+    }
+    fn empty_m() -> Self {
+        1u16
+    }
+}
+
+impl Monoid for u8 {
+    fn empty() -> Self {
+        0u8
+    }
+    fn empty_m() -> Self {
+        1u8
+    }
+}
+
+impl Monoid for i64 {
+    fn empty() -> Self {
+        0i64
+    }
+    fn empty_m() -> Self {
+        1i64
+    }
+}
+
+impl Monoid for i32 {
+    fn empty() -> Self {
+        0i32
+    }
+    fn empty_m() -> Self {
+        1i32
+    }
+}
+
+impl Monoid for i16 {
+    fn empty() -> Self {
+        0i16
+    }
+    fn empty_m() -> Self {
+        1i16
+    }
+}
+
+impl Monoid for i8 {
+    fn empty() -> Self {
+        0i8
+    }
+    fn empty_m() -> Self {
+        1i8
+    }
+}
+
+impl Monoid for f32 {
+    fn empty() -> Self {
+        0f32
+    }
+    fn empty_m() -> Self {
+        1f32
+    }
+}
+
+impl Monoid for f64 {
+    fn empty() -> Self {
+        0f64
+    }
+    fn empty_m() -> Self {
+        1f64
+    }
+}
+
+impl Monoid for usize {
+    fn empty() -> Self {
+        0usize
+    }
+    fn empty_m() -> Self {
+        1usize
+    }
+}
 
 impl Monoid for () {
-    fn empty() -> Self {
-        ()
-    }
+    fn empty() -> Self {}
 }
 
 impl Monoid for String {

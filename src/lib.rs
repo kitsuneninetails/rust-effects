@@ -1,10 +1,13 @@
+#![allow(clippy::new_without_default)]
+
 pub mod typeclasses;
 pub mod types;
 
 pub mod prelude {
-    pub use {macros::*, typeclasses::*, types::*};
+    pub use {macros::*, typeclasses::*};
     pub mod typeclasses {
         pub use crate::typeclasses::{
+            SyncSafe,
             applicative::{Applicative, pure},
             applicative_functor::{ApplicativeFunctor, seq},
             functor::{Functor, fmap},

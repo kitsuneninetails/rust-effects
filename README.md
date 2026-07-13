@@ -37,17 +37,6 @@ struct:
   use rust_effects::prelude::*
 ```
 
-To get only typeclasses:
-```
-  use rust_effects::prelude::typeclasses::*;
-```
-
-To get only the CFuture struct:
-```
-  use rust_effects::prelude::CFuture;
-```
-
-
 ## A Short Intro to Higher-Kinded Types
 
 In Haskell parlance, there is a distinction between "value", "type", and "kind."  
@@ -360,11 +349,13 @@ Each trait derivation implements these functions, but there is also a global hel
 which can be used (Rust type inference can usually figure out the generic type parameters):
 
 ```
-fmap<T, U, A: Functor<T, U>>(a: A, func: impl Fn(T) -> U + Send + 'static) -> A::FunctorOut
+pub fn fmap<A: Functor, U>(a: A, func: impl Fn(A::T) -> U) -> A::Out<U> {
+    A::fmap(a, func)
+}
 ```
 
->*Note: Type A::FunctorOut is defined by the specific Functor implementation.  
->A::FunctorOut is the output Functor type and is defined as Functor\<U> 
+>*Note: Type A::Out<U> is defined by the specific Functor implementation.  
+>A::Out<U> is the output Functor type and is defined as Functor\<U> 
 >(where the Functor wrapper type is the same as the source's).*
 
 ***Implementations***
@@ -399,7 +390,7 @@ Each trait derivation implements these functions, but there is also a global hel
 which can be used (Rust type inference can usually figure out the generic type parameters):
 
 ```
-fn pure<'a, A: Applicative<T>, T>(t: T) -> A
+fn pure<A: Applicative>(t: A::T) -> A
 ```
 
 ***Implementations***
@@ -460,17 +451,12 @@ Each trait derivation implements these functions, but there is also a global hel
 which can be used (Rust type inference can usually figure out the generic type parameters):
 
 ```
-fn seq<'a, N, M, T, U>(m: N, func: N::AppFuncFn) -> N::AppFuncOut
-where
-    N: ApplicativeFunctor<M, T, U>,
-    M: Fn(T) -> U,
+fn seq<A, Func, U: SyncSafe>(m: A, func: A::AppFuncFn<Func, U>) -> A::Out<U>
 ```
->*Note: Type N::AppFuncFn and N::AppFuncOut are defined by the specific 
->ApplicativeFunctor implementation.  N::AppFuncFn is the wrapper of the 
-> function parameter: Functor<impl Fn(T) -> U.  N::AppFuncOut is the 
-< wrapper of the output of seq as ApplicativeFunctor\<U>.  In implementations, these
->are always defined to be the same type constructor as the implementation (for example, Option's
->implementation sets N::AppFuncFn to Option<M> ande N::AppFuncOut to Option\<U>).*
+>*Note: Type N::AppFuncFn is defined by the specific ApplicativeFunctor implementation.  >N::AppFuncFn is the wrapper of the function parameter: Functor<impl Fn(T) -> U.  In
+>implementations, these are always defined to be the same type constructor as the
+>implementation (for example, Option's implementation sets N::AppFuncFn to 
+>Option<M>).*
 
 ***Implementations***
 
@@ -515,13 +501,13 @@ type as the Monad implementing the `bind` function.
 The `bind` function is clearly similar to the `fmap` function:
 
 ```
-fmap(source: M, func: Fn(T) -> U) -> M<U>
-bind(source: M, func: Fn(T) -> M<U>) -> M<U>
+fn fmap<A: Functor, U>(a: A, func: impl Fn(A::T) -> U) -> A::Out<U>
+fn bind<M: Monad, U>(m: M, func: impl Fn(M::T) -> M::Out<U>) -> M::Out<U>
 ```
 
 In fact, if we set `U` in `fmap` to be `M\<U>` and used it instead, we'd get:
 ```
-fmap(source: M, func: Fn(T) -> M<U>) -> M<M<U>>
+fmap(a: M, func: Fn(T) -> M<U>) -> M<M<U>>
 ```
 
 The return would be a double-wrapped Monad object (such as `Option<Option<String>>` or somesuch).
@@ -592,43 +578,30 @@ Each trait derivation implements these functions, but there are also a global he
 which can be used (Rust type inference can usually figure out the generic type parameters):
 
 ```
-pub fn bind<'a, T: Send + 'a, U: Send + 'a, M: Monad<T, U>>(
-    m: M,
-    func: impl Fn(T) -> M::M + Send + 'a,
-) -> M::MonadOut;
+fn bind<M: Monad, U>(m: M, func: impl Fn(M::T) -> M::Out<U>) -> M::Out<U>
 ```
->*Note: M::MonadOut is the output Monad type and is defined by the Monad 
->implementation as Monad\<U>*
+>*Note: M::Out is the output Monad type defined in the `Fuctor` implementation
+>as Container\<U>*
 
 ```
-pub fn lift_m1<'a, In, S, T>(func: impl Fn(S) -> T + Send + Clone + 'a) 
-  -> impl Fn(In) -> In::MonadOut
-where
-    In: Monad<S, T>,
-    S: Send + 'a,
+fn lift_m1<In: Monad, M: Monad, U>(func: impl Fn(In::T) -> U) -> impl Fn(In) -> M
 
-pub fn lift_m2<'a, In1, In2, S2, S1, T>(
-    func: impl Fn(S1, S2) -> T + Send + Clone + 'a,
-) 
-  -> impl Fn(In1, In2) -> In1::MonadOut
-where
-    In1: Monad<S1, T> + Send + Clone + 'a,
-    In2: Monad<S2, T, MonadOut = In1::MonadOut> + Send + Clone + 'a,
-    S2: Send + Clone + 'a,
-    S1: Send + Clone + 'a,
-
+fn lift_m2<In1: Monad, In2: Monad, M: Monad, U>(
+    func: impl Fn(In1::T, In2::T) -> U,
+) -> impl Fn(In1, In2) -> M
 ```
->*Note: The In::MonadOut (or In1::MonadOut, In2::MonadOut) is defined by Inpout 
+>*Note: The In::Out (or In1::Out, In2::Out) is defined by Inpout 
 >Monads to be set to the type of the lift's output (the contained type corresponds 
 >to type T).  In the case of `lift_m2`, In1 and In2 must be the same Monad, 
->therefore the M type will be identical.*
+>therefore the M type will be identical (although the contained type will be `U`
+>instead of `T`).*
 
 The lift functions are very verbose to use from the trait, so the general functions are
 recommended.  Even though there are a lot of type parameters, most can be set as `_` as the
 type inference can figure them out from the provided function:
 
 ```
-lift_m2::<MonadType<_>, _, _, _, _>(func);
+lift_m2::<MonadType<_>, _, _, _>(func);
 //        ^^^^^^^^^  Put Option, Result, etc. here
 ```
 

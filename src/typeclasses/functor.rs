@@ -1,3 +1,5 @@
+use crate::typeclasses::SyncSafe;
+
 /// The Functor typeclass
 ///
 /// Functors are a mapping from one mathematical category to another.  In software
@@ -6,40 +8,41 @@
 /// typeclass to a simple mapping between two types.
 ///
 /// To implement the Functor trait, a type must first be a "type constructor" which
-/// accepts a type parameter to become a concrete type.  Then, it should delcare a type `FunctorOut`
-/// as well as a `FuncT` that declares the functor's contained type:
+/// accepts a type parameter to become a concrete type.  Then, it should delcare a type `Out`
+/// as well as a `T that declares the functor's contained type:
 /// ```text
-/// type FuncT;
-/// type FunctorOut: Functor<U>;
+/// type T;
+/// type Out<U>: Functor<U>;
 /// ```
 ///
 /// and implement the `fmap` function:
 ///
 /// ```text
-///  fn fmap(m: Self, func: impl Fn(T) -> U + Send + 'static) -> Self::FunctorOut;
+///  fn fmap::<U>(m: Self, func: impl Fn(Self::T) -> U + Send + 'static) -> Self::Out<U>;
 /// ```
 ///
-/// The type `FunctorOut` declared should be the Functor type implementation, but typed
+/// The type `Out` declared should be the Functor type implementation, but typed
 /// on U instead of T.  This is the output of the `fmap` functionh and this
 /// constrains the output to be the same type as the source parameter.
 ///
 /// Example:
 /// ```rust
 /// use rust_effects::prelude::*;
+/// #[derive(Clone)]
 /// struct MyStruct<T>(T);
 ///
-/// impl<T, U> Functor<U> for MyStruct<T> {
-///   type FuncT = T;
-///   type FunctorOut = MyStruct<U>;
-///   fn fmap(m: Self, func: impl Fn(T) -> U + Send) -> Self::FunctorOut {
+/// impl<T: SyncSafe> Functor for MyStruct<T> {
+///   type T = T;
+///   type Out<U: SyncSafe> = MyStruct<U>;
+///   fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + SyncSafe) -> Self::Out<U> {
 ///     MyStruct(func(m.0))
 ///   }
 /// }
 /// ```
-pub trait Functor<U = ()> {
-    type FuncT;
-    type FunctorOut: Functor<U>;
-    fn fmap(m: Self, func: impl Fn(Self::FuncT) -> U + Send + 'static) -> Self::FunctorOut;
+pub trait Functor {
+    type T: SyncSafe;
+    type Out<U: SyncSafe>: Functor + SyncSafe;
+    fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + SyncSafe) -> Self::Out<U>;
 }
 
 /// Global `fmap` function
@@ -67,10 +70,7 @@ pub trait Functor<U = ()> {
 ///  assert_eq!(fmap(Some(3), |i| i + 4), Some(7));
 ///  assert_eq!(fmap(vec![3, 4], |i| i + 4), vec![7, 8]);
 /// ```
-pub fn fmap<A: Functor<U>, U>(
-    a: A,
-    func: impl Fn(A::FuncT) -> U + Send + 'static,
-) -> A::FunctorOut {
+pub fn fmap<A: Functor, U: SyncSafe>(a: A, func: impl Fn(A::T) -> U + SyncSafe) -> A::Out<U> {
     A::fmap(a, func)
 }
 

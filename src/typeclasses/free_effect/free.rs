@@ -1,4 +1,5 @@
 use crate::typeclasses::{
+    SyncSafe,
     free_effect::{free_bind::FreeBind, free_map::FreeMap},
     monad::Monad,
 };
@@ -12,45 +13,19 @@ where
     pub start_effect: Eff,
 }
 
-pub fn new_free<M, U>() -> Free<Identity<M, U>>
+pub fn new_free<M>() -> Free<Identity<M>>
 where
-    U: Send,
-    M: Monad<U>,
+    M: Monad + SyncSafe,
 {
     Free {
         start_effect: Identity::new(),
     }
 }
 
-pub fn free_map<Eff, V, W, In>(
-    free: Free<Eff>,
-    func: impl Fn(V) -> W + Send + Clone + 'static,
-) -> Free<EffectList<FreeMap<V, W, In>, Eff>>
-where
-    V: Send + 'static,
-    W: Send + 'static,
-    Eff: FreeEffect<Out = In>,
-    In: Send + Monad<W, MonadT = V>,
-{
-    free.add(FreeMap::<V, W, In>::new(func))
-}
-
-pub fn free_bind<Eff, V, W, In>(
-    free: Free<Eff>,
-    func: impl Fn(V) -> In::MonadOut + Send + Clone + 'static,
-) -> Free<EffectList<FreeBind<V, W, In>, Eff>>
-where
-    V: Send + 'static,
-    W: Send + 'static,
-    Eff: FreeEffect<Out = In>,
-    In: Send + Monad<W, MonadT = V>,
-{
-    free.add(FreeBind::<V, W, In>::new(func))
-}
-
 impl<Eff> Free<Eff>
 where
     Eff: FreeEffect,
+    Eff::Out: SyncSafe,
 {
     pub fn new_effect(start_effect: Eff) -> Free<Eff>
     where
@@ -59,11 +34,37 @@ where
         Free::<Eff> { start_effect }
     }
 
+    pub fn free_map<T, In, Out>(
+        self,
+        func: impl Fn(T) -> Out::T + SyncSafe,
+    ) -> Free<EffectList<FreeMap<T, In, Out>, Eff>>
+    where
+        T: SyncSafe,
+        Eff: FreeEffect<Out = In>,
+        In: SyncSafe + Monad<T = T, Out<Out::T> = Out>,
+        Out: Monad + SyncSafe,
+    {
+        self.add_eff(FreeMap::new(func))
+    }
+
+    pub fn free_bind<T, In, Out>(
+        self,
+        func: impl Fn(T) -> Out + SyncSafe,
+    ) -> Free<EffectList<FreeBind<T, In, Out>, Eff>>
+    where
+        T: SyncSafe,
+        Eff: FreeEffect<Out = In>,
+        In: SyncSafe + Monad<T = T, Out<Out::T> = Out>,
+        Out: SyncSafe + Monad,
+    {
+        self.add_eff(FreeBind::new(func))
+    }
+
     pub fn fold_map(&self, start_monad: Eff::In) -> Eff::Out {
         self.start_effect.fold(start_monad)
     }
 
-    pub fn add<NewEff>(self, effect: NewEff) -> Free<EffectList<NewEff, Eff>>
+    pub fn add_eff<NewEff>(self, effect: NewEff) -> Free<EffectList<NewEff, Eff>>
     where
         NewEff: FreeEffect<In = Eff::Out>,
     {
@@ -77,7 +78,7 @@ where
 mod test {
     use crate::typeclasses::free_effect::{
         effect_list::EffectList,
-        free::{Free, free_bind, free_map, new_free},
+        free::{Free, new_free},
         free_bind::FreeBind,
         free_map::FreeMap,
         identity::Identity,
@@ -86,7 +87,7 @@ mod test {
     #[test]
     fn test_new_with_identity() {
         let input = Some(34u32);
-        let free = new_free::<Option<_>, u32>();
+        let free = new_free::<Option<_>>();
         let out = free.fold_map(input.clone());
         assert_eq!(out, input)
     }
@@ -94,7 +95,7 @@ mod test {
     #[test]
     fn test_new_with_effect_identity() {
         let input = Some(34u32);
-        let ident = Identity::<Option<_>, u32>::new();
+        let ident = Identity::<Option<_>>::new();
         let free = Free::new_effect(ident);
         let out = free.fold_map(input.clone());
         assert_eq!(out, input)
@@ -103,10 +104,8 @@ mod test {
     #[test]
     fn test_new_with_effect_list() {
         let input = Some(34u32);
-        let list = EffectList::from_pair(
-            Identity::<Option<_>, u32>::new(),
-            Identity::<Option<_>, u32>::new(),
-        );
+        let list =
+            EffectList::from_pair(Identity::<Option<_>>::new(), Identity::<Option<_>>::new());
         let free = Free::new_effect(list);
         let out = free.fold_map(input.clone());
         assert_eq!(out, input)
@@ -115,9 +114,9 @@ mod test {
     #[test]
     fn test_add_effect_from_new() {
         let input = Some(34u32);
-        let free = new_free::<Option<u32>, u32>();
-        let new_effect = Identity::<Option<_>, u32>::new();
-        let free = free.add(new_effect);
+        let free = new_free::<Option<u32>>();
+        let new_effect = Identity::<Option<_>>::new();
+        let free = free.add_eff(new_effect);
         let out = free.fold_map(input.clone());
         assert_eq!(out, input)
     }
@@ -125,14 +124,12 @@ mod test {
     #[test]
     fn test_add_effect_from_list() {
         let input = Some(34u32);
-        let list = EffectList::from_pair(
-            Identity::<Option<_>, u32>::new(),
-            Identity::<Option<_>, u32>::new(),
-        );
+        let list =
+            EffectList::from_pair(Identity::<Option<_>>::new(), Identity::<Option<_>>::new());
         let free = Free::new_effect(list);
 
-        let new_effect = Identity::<Option<_>, u32>::new();
-        let free = free.add(new_effect);
+        let new_effect = Identity::<Option<_>>::new();
+        let free = free.add_eff(new_effect);
         let out = free.fold_map(input.clone());
         assert_eq!(out, input)
     }
@@ -140,7 +137,7 @@ mod test {
     #[test]
     fn test_new_with_effect_map_same_type() {
         let input = Some(34u32);
-        let mapping = FreeMap::<u32, u32, Option<_>>::new(|t| t);
+        let mapping = FreeMap::<_, _, _>::new(|t| t);
         let free = Free::new_effect(mapping);
         let out = free.fold_map(input.clone());
         assert_eq!(out, input)
@@ -149,7 +146,7 @@ mod test {
     #[test]
     fn test_new_with_effect_map_change_type() {
         let input = Some("dog".to_string());
-        let mapping = FreeMap::<String, u32, Option<_>>::new(|t| t.len() as u32);
+        let mapping = FreeMap::<_, _, _>::new(|t: String| t.len() as u32);
         let free = Free::new_effect(mapping);
         let out = free.fold_map(input.clone());
         assert_eq!(out, Some(3))
@@ -159,9 +156,9 @@ mod test {
     fn test_add_map_effect_from_new() {
         let input = Some("dog".to_string());
 
-        let free = new_free::<Option<_>, u32>();
-        let mapping = FreeMap::<String, u32, Option<_>>::new(|t| t.len() as u32);
-        let free = free.add(mapping);
+        let free = new_free::<Option<_>>();
+        let mapping = FreeMap::<_, _, _>::new(|t: String| t.len() as u32);
+        let free = free.add_eff(mapping);
         let out = free.fold_map(input.clone());
         assert_eq!(out, Some(3))
     }
@@ -170,11 +167,11 @@ mod test {
     fn test_add_two_map_effects_changing_type() {
         let input = Some("dog".to_string());
 
-        let free = new_free::<Option<_>, ()>();
-        let mapping = FreeMap::<String, u32, Option<_>>::new(|t| t.len() as u32);
-        let free = free.add(mapping);
-        let mapping2 = FreeMap::<u32, String, Option<_>>::new(|t| t.to_string());
-        let free = free.add(mapping2);
+        let free = new_free::<Option<_>>();
+        let mapping = FreeMap::<_, _, _>::new(|t: String| t.len() as u32);
+        let free = free.add_eff(mapping);
+        let mapping2 = FreeMap::<_, _, _>::new(|t: u32| t.to_string());
+        let free = free.add_eff(mapping2);
         let out = free.fold_map(input.clone());
         assert_eq!(out, Some("3".to_string()))
     }
@@ -183,8 +180,8 @@ mod test {
     fn test_map_from_new() {
         let input = Some("dog".to_string());
 
-        let free = new_free::<Option<_>, u32>();
-        let free = free_map(free, |t: String| t.len());
+        let free = new_free::<Option<_>>();
+        let free = free.free_map(|t: String| t.len());
         let out = free.fold_map(input.clone());
         assert_eq!(out, Some(3))
     }
@@ -193,9 +190,9 @@ mod test {
     fn test_two_maps_from_new() {
         let input = Some("dog".to_string());
 
-        let free = new_free::<Option<String>, ()>();
-        let free = free_map(free, |t| t.len());
-        let free = free_map(free, |t| t.to_string());
+        let free = new_free::<Option<String>>();
+        let free = free.free_map(|t: String| t.len());
+        let free = free.free_map(|t| t.to_string());
         let out = free.fold_map(input.clone());
         assert_eq!(out, Some("3".to_string()))
     }
@@ -203,7 +200,7 @@ mod test {
     #[test]
     fn test_new_with_effect_bind() {
         let input = Some(34u32);
-        let mapping = FreeBind::<u32, u32, Option<_>>::new(|t| Some(t));
+        let mapping = FreeBind::<u32, Option<_>, Option<_>>::new(|t| Some(t));
         let free = Free::new_effect(mapping);
         let out = free.fold_map(input.clone());
         assert_eq!(out, input)
@@ -213,9 +210,9 @@ mod test {
     fn test_add_bind_effect_from_new() {
         let input = Some("dog".to_string());
 
-        let free = new_free::<Option<_>, ()>();
-        let mapping = FreeBind::<String, u32, Option<_>>::new(|t| Some(t.len() as u32));
-        let free = free.add(mapping);
+        let free = new_free::<Option<_>>();
+        let mapping = FreeBind::<String, Option<_>, Option<_>>::new(|t| Some(t.len() as u32));
+        let free = free.add_eff(mapping);
         let out = free.fold_map(input.clone());
         assert_eq!(out, Some(3))
     }
@@ -224,11 +221,11 @@ mod test {
     fn test_add_two_bind_effects_from_new() {
         let input = Some("dog".to_string());
 
-        let free = new_free::<Option<_>, ()>();
-        let mapping = FreeBind::<String, u32, Option<_>>::new(|t| Some(t.len() as u32));
-        let free = free.add(mapping);
-        let mapping2 = FreeBind::<u32, String, Option<_>>::new(|t| Some(t.to_string()));
-        let free = free.add(mapping2);
+        let free = new_free::<Option<_>>();
+        let mapping = FreeBind::<String, Option<_>, Option<_>>::new(|t| Some(t.len() as u32));
+        let free = free.add_eff(mapping);
+        let mapping2 = FreeBind::<u32, Option<_>, Option<_>>::new(|t| Some(t.to_string()));
+        let free = free.add_eff(mapping2);
         let out = free.fold_map(input.clone());
         assert_eq!(out, Some("3".to_string()))
     }
@@ -237,11 +234,11 @@ mod test {
     fn test_add_two_bind_effects_empty_from_new() {
         let input = Some("dog".to_string());
 
-        let free = new_free::<Option<_>, ()>();
-        let mapping = FreeBind::<String, u32, Option<_>>::new(|t| Some(t.len() as u32));
-        let free = free.add(mapping);
-        let mapping2 = FreeBind::<u32, String, Option<_>>::new(|_t| None);
-        let free = free.add(mapping2);
+        let free = new_free::<Option<_>>();
+        let mapping = FreeBind::<String, Option<_>, Option<_>>::new(|t| Some(t.len() as u32));
+        let free = free.add_eff(mapping);
+        let mapping2 = FreeBind::<u32, Option<_>, Option<String>>::new(|_t| None);
+        let free = free.add_eff(mapping2);
         let out = free.fold_map(input.clone());
         assert!(out.is_none())
     }
@@ -250,8 +247,8 @@ mod test {
     fn test_bind_from_new() {
         let input = Some("dog".to_string());
 
-        let free = new_free::<Option<String>, usize>();
-        let free = free_bind(free, |t| Some(t.len()));
+        let free = new_free::<Option<String>>();
+        let free = free.free_bind(|t: String| Some(t.len()));
         let out = free.fold_map(input.clone());
         assert_eq!(out, Some(3))
     }
@@ -260,9 +257,9 @@ mod test {
     fn test_two_binds_from_new() {
         let input = Some("dog".to_string());
 
-        let free = new_free::<Option<String>, ()>();
-        let free = free_bind(free, |t| Some(t.len()));
-        let free = free_bind(free, |t| Some(t.to_string()));
+        let free = new_free::<Option<String>>();
+        let free = free.free_bind(|t: String| Some(t.len()));
+        let free = free.free_bind(|t| Some(t.to_string()));
         let out = free.fold_map(input);
         assert_eq!(out, Some("3".to_string()))
     }

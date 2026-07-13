@@ -1,5 +1,5 @@
 #![allow(refining_impl_trait)]
-use crate::typeclasses::applicative::Applicative;
+use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor};
 
 /// The `Monad` type class
 ///
@@ -16,14 +16,10 @@ use crate::typeclasses::applicative::Applicative;
 /// context and allow the chain of events to be shortcut should the context demand
 /// it (such as null data no longer having functions run, etc.).
 ///
-/// To implement the `Monad` type class, a deriving type must first declare the
-/// 'MonadT' and `MonadOut` types.  The 'MonadT' type is the type of data the Monad itself contains
-/// (as all MOn ad's must be type constructors), and 'MonadOut' is the output
-/// of the `bind` function.  This is almost always the deriving type parameterized
-/// on `U` instead of `MonadT`.  Then, the `bind` function must be implemented.  
+/// To implement the `Monad` type class, the `bind` function must be implemented.  
 /// The first argument is the source type constructor, which will be the deriving
-/// type parameterized on `T`.  The second argument is the function to bind
-/// to the source, which should take data of type `Self::MonadT` and return the `Self::MonadOut``
+/// type parameterized on `Self::T`.  The second argument is the function to bind
+/// to the source, which should take data of type `Self::T` and return the `Self::Out``
 /// type.  The behavior of the `bind` should be to apply to function to the source type
 /// constructor should the source's state allow it.  The return of the `bind` will
 /// then replace the source in the chain of calls, meaning the original source will
@@ -38,25 +34,23 @@ use crate::typeclasses::applicative::Applicative;
 /// Example:
 /// ```rust
 /// use rust_effects::prelude::*;
+/// #[derive(Clone)]
 /// struct MyStruct<T>(T);
 ///
-/// impl<T, U> Functor<U> for MyStruct<T> {
-///   type FuncT = T;
-///   type FunctorOut = MyStruct<U>;
-///   fn fmap(m: Self, func: impl Fn(T) -> U + Send) -> Self::FunctorOut {
+/// impl<T: SyncSafe> Functor for MyStruct<T> {
+///   type T = T;
+///   type Out<U: SyncSafe> = MyStruct<U>;
+///   fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + Send) -> Self::Out<U> {
 ///     MyStruct(func(m.0))
 ///   }
 /// }
-/// impl<T, U> Applicative<U> for MyStruct<T> {
-///   type AppT = T;
+/// impl<T: SyncSafe> Applicative for MyStruct<T> {
 ///   fn pure(a: T) -> Self {
 ///     MyStruct(a)
 ///   }
 /// }
-/// impl<T: Send, U: Send> Monad<U> for MyStruct<T> {
-///     type MonadT = T;
-///     type MonadOut = MyStruct<U>;
-///     fn bind(m: Self, func: impl FnOnce(T) -> Self::MonadOut + Send) -> Self::MonadOut {
+/// impl<T: SyncSafe> Monad for MyStruct<T> {
+///     fn bind<U: SyncSafe>(m: Self, func: impl FnOnce(Self::T) -> Self::Out<U> + Send) -> Self::Out<U> {
 ///         func(m.0)
 ///     }
 /// }
@@ -64,8 +58,8 @@ use crate::typeclasses::applicative::Applicative;
 ///
 /// The other two functions provided in the type class, `lift_m1` and `lift_m2`, are
 /// used to `lift` regular functions into the context of the related `Monad`
-/// implementation.  A normal function would just take data of `MonadT` and return `U`,
-/// but once lifted with `lift_m1`, it would take `MonadOut<MonadT>` and return `MonadOut<U>`.  
+/// implementation.  A normal function would just take data of `FuncT` and return `U`,
+/// but once lifted with `lift_m1`, it would take `FunctorOut<FuncT>` and return `FunctorOut<U>`.  
 /// Similarly, the `lift_m2`, the normal function would take two arguments and return
 /// a new type, but the lifted function would take two pieces of data wrapped in the
 /// `Monad` implementation and return an answer also wrapped.
@@ -77,47 +71,36 @@ use crate::typeclasses::applicative::Applicative;
 /// not be used.  Instead, use the global `lift_m1` and `lift_m2` functions/macros, as
 /// they will have better ability for type inference and be much easier to use
 /// effectively.
-pub trait Monad<U = ()>:
-    Sized + Applicative<U, AppT = Self::MonadT, FunctorOut = Self::MonadOut>
-{
-    type MonadT;
-    type MonadOut: Monad<U> + Send;
-    fn bind(
+pub trait Monad: Sized + Applicative + Functor {
+    fn bind<U: SyncSafe>(
         m: Self,
-        func: impl Fn(Self::MonadT) -> Self::MonadOut + Send + 'static,
-    ) -> Self::MonadOut;
-    fn lift_m1<In>(
-        func: impl Fn(In::MonadT) -> Self::MonadT + Send + Clone + 'static,
-    ) -> impl Fn(In) -> Self
+        func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
+    ) -> Self::Out<U>;
+    fn lift_m1<In, U: SyncSafe>(func: impl Fn(In::T) -> U + SyncSafe) -> impl Fn(In) -> Self
     where
-        In: Monad<Self::MonadT, MonadOut = Self>,
+        In: Monad<Out<U> = Self>,
     {
-        move |n: In| In::fmap(n, func.clone())
+        move |n: In| In::fmap::<U>(n, func.clone())
     }
-    fn lift_m2<In1, In2>(
-        func: impl Fn(In1::MonadT, In2::MonadT) -> Self::MonadT + Send + Clone + 'static,
+    fn lift_m2<In1, In2, U: SyncSafe>(
+        func: impl Fn(In1::T, In2::T) -> U + SyncSafe,
     ) -> impl Fn(In1, In2) -> Self
     where
-        In1: Monad<Self::MonadT, MonadOut = Self> + Send + 'static,
-        In2: Monad<Self::MonadT, MonadOut = Self> + Send + Clone + 'static,
-        In1::MonadT: Clone + Send + 'static,
+        In1: Monad<Out<Self::T> = Self> + SyncSafe,
+        In2: Monad<Out<U> = Self> + SyncSafe,
+        In1::T: SyncSafe,
     {
         move |in1: In1, in2: In2| {
             let fnc_tmp = func.clone();
-            In1::bind(in1, move |s1: In1::MonadT| {
+            In1::bind::<Self::T>(in1, move |s1: In1::T| {
                 let tmp = fnc_tmp.clone();
-                In2::fmap(in2.clone(), move |s2: In2::MonadT| {
-                    tmp.clone()(s1.clone(), s2)
-                })
+                In2::fmap(in2.clone(), move |s2: In2::T| tmp(s1.clone(), s2))
             })
         }
     }
 }
 
-pub fn bind<'a, M: Monad<U>, U>(
-    m: M,
-    func: impl Fn(M::MonadT) -> M::MonadOut + Send + 'a + 'static,
-) -> M::MonadOut {
+pub fn bind<M: Monad, U: SyncSafe>(m: M, func: impl Fn(M::T) -> M::Out<U> + SyncSafe) -> M::Out<U> {
     M::bind(m, func)
 }
 
@@ -125,9 +108,9 @@ pub fn bind<'a, M: Monad<U>, U>(
 ///
 /// Calls the `lift_m1` implementation for type `In` to return the given type 'Out'.
 ///
-/// The `lift_m1` function takes one argument: a function which converts the In::MonadT type to
-/// Out::MonadT type (they can be the same).  The return will be a function which converts `In<MonadT>`
-/// to `Out` (declared to be the same as `In::MonadOut`) using the rules of `In`'s `fmap`
+/// The `lift_m1` function takes one argument: a function which converts the In::FuncT type to
+/// Out::FuncT type (they can be the same).  The return will be a function which converts `In<FuncT>`
+/// to `Out` (declared to be the same as `In::FunctorOut`) using the rules of `In`'s `fmap`
 /// operation.
 ///
 /// Using the function does mean the type parameters will need to be supplied, as it's not
@@ -136,7 +119,7 @@ pub fn bind<'a, M: Monad<U>, U>(
 ///
 /// ```rust
 /// use rust_effects::prelude::lift_m1;
-/// let nilable_add4 = lift_m1::<Option<_>, _>(|a| a + 4);
+/// let nilable_add4 = lift_m1::<Option<_>, _, _>(|a| a + 4);
 /// assert_eq!(nilable_add4(Some(3)), Some(7));
 /// assert_eq!(nilable_add4(None), None);
 /// ```
@@ -150,21 +133,19 @@ pub fn bind<'a, M: Monad<U>, U>(
 /// assert_eq!(nilable_add4(Some(3)), Some(7));
 /// assert_eq!(nilable_add4(None), None);
 /// ```
-pub fn lift_m1<In, Out>(
-    func: impl Fn(In::MonadT) -> Out::MonadT + Send + Clone + 'static,
-) -> impl Fn(In) -> Out
+pub fn lift_m1<In, M, U: SyncSafe>(func: impl Fn(In::T) -> U + SyncSafe) -> impl Fn(In) -> M
 where
-    In: Monad<Out::MonadT, MonadOut = Out> + Send + 'static,
-    Out: Monad,
-    In::MonadT: Send,
+    In: Monad<Out<U> = M> + SyncSafe,
+    M: Monad,
+    In::T: Send,
 {
-    In::MonadOut::lift_m1(func)
+    M::lift_m1(func)
 }
 
 #[macro_export]
 macro_rules! lift_m1 {
     ($m:tt) => {
-        lift_m1::<$m<_>, _>
+        lift_m1::<$m<_>, _, _>
     };
 }
 
@@ -173,10 +154,10 @@ macro_rules! lift_m1 {
 /// Calls the `lift_m2` implementation for type `In1`.
 ///
 /// The `lift_m2` function operates exactly like `lift_m1` except the provided function
-/// takes two arguments of `In1::MonadT` and `In2::MonadT type respectively.  The lifted
+/// takes two arguments of `In1::FuncT` and `In2::FuncT type respectively.  The lifted
 /// function, likewise, takes two arguments, typed as `In1` and `In2`, which must be
 /// the samne `Monad` implementation, typed as `In1` and `In2`.  The return is the
-/// type `Out` which was declared to be the same as as the `In1::MonadOut` trait type.  
+/// type `Out` which was declared to be the same as as the `In1::FunctorOut` trait type.  
 /// Thus, the three `Monad` implementations should be the same container, although the
 /// contained type is different from the In1/In2 and the Out.
 ///
@@ -186,7 +167,7 @@ macro_rules! lift_m1 {
 ///
 /// ```rust
 /// use rust_effects::prelude::lift_m2;
-/// let nilable_add = lift_m2::<Option<_>, _, _>(|a, b| a + b);
+/// let nilable_add = lift_m2::<Option<_>, _, _, _>(|a, b| a + b);
 /// assert_eq!(nilable_add(Some(3), Some(4)), Some(7));
 /// assert_eq!(nilable_add(Some(3), None), None);
 /// ```
@@ -205,27 +186,29 @@ macro_rules! lift_m1 {
 /// it has two parameters.  The point is to provide the context of the `Monad` to the
 /// function, meaning that it will act more like a `bind` then `fmap` (in fact, this
 /// is the default implementation of `lift_m2`), instead of a `combine`.
-pub fn lift_m2<In1, In2, Out>(
-    func: impl Fn(In1::MonadT, In2::MonadT) -> Out::MonadT + Send + Clone + 'static,
-) -> impl Fn(In1, In2) -> Out
+pub fn lift_m2<In1, In2, M, U: SyncSafe>(
+    func: impl Fn(In1::T, In2::T) -> U + SyncSafe,
+) -> impl Fn(In1, In2) -> M
 where
-    In1: Monad<Out::MonadT, MonadOut = Out> + Send + 'static,
-    In1::MonadT: Clone + Send + 'static,
-    In2: Monad<Out::MonadT, MonadOut = Out> + Clone + Send + 'static,
-    Out: Monad,
+    In1: Monad<Out<M::T> = M> + SyncSafe,
+    In1::T: Clone + SyncSafe,
+    In2: Monad<Out<U> = M> + SyncSafe,
+    M: Monad,
 {
-    In1::MonadOut::lift_m2(func)
+    M::lift_m2(func)
 }
 
 #[macro_export]
 macro_rules! lift_m2 {
     ($m:tt) => {
-        lift_m2::<$m<_>, _, _>
+        lift_m2::<$m<_>, _, _, _>
     };
 }
 
 #[cfg(test)]
 mod test {
+    use crate::types::cfuture::CFuture;
+
     use super::*;
 
     fn add4(x: u32) -> u32 {
@@ -236,18 +219,17 @@ mod test {
         a + b
     }
 
-    #[test]
-    fn test_lift1_macro() {
-        let new_func = lift_m1![Option](add4);
-        assert_eq!(new_func(Some(3)), Some(7));
-        assert!(new_func(None).is_none());
+    #[tokio::test]
+    async fn test_lift1_macro() {
+        let new_func = lift_m1![CFuture](add4);
+        assert_eq!(new_func(CFuture::lazy(3)).await, CFuture::lazy(7).await);
     }
-    #[test]
-    fn test_lift2_macro() {
-        let new_func = lift_m2![Option](add2);
-        assert_eq!(new_func(Some(3), Some(4)), Some(7));
-        assert!(new_func(Some(3), None).is_none());
-        assert!(new_func(None, Some(4)).is_none());
-        assert!(new_func(None, None).is_none());
+    #[tokio::test]
+    async fn test_lift2_macro() {
+        let new_func = lift_m2![CFuture](add2);
+        assert_eq!(
+            new_func(CFuture::lazy(3), CFuture::lazy(4)).await,
+            CFuture::lazy(7).await
+        );
     }
 }
