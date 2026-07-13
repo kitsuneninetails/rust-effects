@@ -65,7 +65,6 @@ sg_num_impl! { usize }
 
 impl Semigroup for () {
     fn combine(_a: Self, _b: Self) -> Self {
-        ()
     }
 }
 

@@ -20,7 +20,7 @@ where
     }
 }
 
-impl<M: Monad> FreeEffect for Identity<M> {
+impl<M: Monad + SyncSafe> FreeEffect for Identity<M> {
     type In = M;
     type Out = M;
     fn fold(&self, source: Self::In) -> Self::Out {

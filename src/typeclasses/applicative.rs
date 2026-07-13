@@ -8,15 +8,14 @@ use crate::typeclasses::functor::Functor;
 /// necessary type parameters.  All Applicatives are Functors, meaning all types which
 /// derive the `Applicative` typeclass must also derive `Functor`.
 ///
-/// The basic version of the `Applicative` must only define the `pure` function as well
-/// as a type `AppT` which is the type that will be contained by the newly created Applicative.
+/// The basic version of the `Applicative` must only define the `pure` function.
 /// The role of the `pure` function is simply to create a new Applicative derivation
 /// from a piece of data.  All of these type classes are type constructors, meaning they
 /// must accept one and only one type parameter `T` in order to realize the type and be
-/// able to construct concrete data.  Thus, the `pure` function accepts the `AppT` type and
+/// able to construct concrete data.  Thus, the `pure` function accepts the `Self::T` type and
 /// provides a single piece of data in order to not only realize the type, but instantiate
 /// it with concrete data.  The result of `pure` is this instantiated type constructor,
-/// parameterized on type `AppT`, holding the data passed to the `pure` function.
+/// parameterized on type `Self::T`, holding the data passed to the `pure` function.
 ///
 /// Another effect of the `pure` function is to oppose the `empty` function from `Monoid`.
 /// Where as the latter sets up data in such a way that it will be ignored by combinations,
@@ -32,18 +31,18 @@ use crate::typeclasses::functor::Functor;
 /// Example:
 /// ```rust
 /// use rust_effects::prelude::*;
+/// #[derive(Clone)]
 /// struct MyStruct<T>(T);
 ///
-/// impl<T, U> Functor<U> for MyStruct<T> {
-///   type FuncT = T;
-///   type FunctorOut = MyStruct<U>;
-///   fn fmap(m: Self, func: impl Fn(T) -> U + Send) -> Self::FunctorOut {
+/// impl<T: SyncSafe> Functor for MyStruct<T> {
+///   type T = T;
+///   type Out<U: SyncSafe> = MyStruct<U>;
+///   fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + Send) -> Self::Out<U> {
 ///     MyStruct(func(m.0))
 ///   }
 /// }
-/// impl<T, U> Applicative<U> for MyStruct<T> {
-///   type AppT = T;
-///   fn pure(a: Self::AppT) -> Self {
+/// impl<T: SyncSafe> Applicative for MyStruct<T> {
+///   fn pure(a: Self::T) -> Self {
 ///     MyStruct(a)
 ///   }
 /// }

@@ -1,4 +1,4 @@
-use crate::{prelude::typeclasses::*, typeclasses::SyncSafe};
+use crate::prelude::*;
 
 impl<A: Monoid> Monoid for Option<A> {
     fn empty() -> Self {
@@ -51,20 +51,19 @@ where
         m: Self,
         func: Self::AppFuncFn<Func, U>,
     ) -> Self::Out<U> {
-        func.and_then(|f| m.map(|t| f(t)))
+        func.and_then(|f| m.map(f))
     }
 }
 
 // impl<T: Send, U: Send> Monad for HktOption<T, U> {
 //     type MonadU = U;
 //     type MonadT = T;
-//     type MonadOut = Option<U>;
-//     fn bind(m: Self, func: impl FnOnce(Self::MonadT) -> Self::MonadOut + Send) -> Self::MonadOut {
+//     type Out = Option<U>;
+//     fn bind(m: Self, func: impl FnOnce(Self::MonadT) -> Self::Out + Send) -> Self::Out {
 //         m.and_then(func)
 //     }
 // }
 impl<T: SyncSafe> Monad for Option<T> {
-    type MonadOut<U: crate::typeclasses::SyncSafe> = Self::Out<U>;
     fn bind<U: SyncSafe>(
         m: Self,
         func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,

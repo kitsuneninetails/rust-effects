@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use crate::typeclasses::{SyncSafe, free_effect::FreeEffect, functor::Functor, monad::Monad};
+use crate::typeclasses::{SyncSafe, free_effect::FreeEffect, monad::Monad};
 
 trait CloneableFn<T, U>: Fn(T) -> U + Send + Sync
 where
@@ -34,23 +34,23 @@ where
         (**self).clone_box()
     }
 }
-pub struct FreeMap<T, U, In>
+pub struct FreeMap<T, In, Out>
 where
     T: Send,
-    U: Send,
-    In: Monad + Send,
+    In: Monad<T = T> + SyncSafe,
+    Out: Monad + Send,
 {
-    func: Box<dyn CloneableFn<T, U>>,
+    func: Box<dyn CloneableFn<T, Out::T>>,
     _ph: PhantomData<In>,
 }
 
-impl<T, U, In> FreeMap<T, U, In>
+impl<T, In, Out> FreeMap<T, In, Out>
 where
-    T: Send,
-    U: Send,
-    In: Monad + Send,
+    T: SyncSafe,
+    In: Monad<T = T> + SyncSafe,
+    Out: Monad + Send,
 {
-    pub fn new(func: impl Fn(T) -> U + SyncSafe) -> Self {
+    pub fn new(func: impl Fn(T) -> Out::T + SyncSafe) -> Self {
         FreeMap {
             func: Box::new(func),
             _ph: PhantomData,
@@ -58,16 +58,15 @@ where
     }
 }
 
-impl<T, U, In> FreeEffect for FreeMap<T, U, In>
+impl<T, In, Out> FreeEffect for FreeMap<T, In, Out>
 where
-    T: Send + 'static,
-    U: SyncSafe,
-    In: Monad<T = T> + Send,
-    In::Out<U>: Monad,
+    In: Monad<T = T, Out<Out::T> = Out> + SyncSafe,
+    Out: Monad + SyncSafe,
+    T: SyncSafe,
 {
     type In = In;
-    type Out = In::Out<U>;
+    type Out = Out;
     fn fold(&self, source: Self::In) -> Self::Out {
-        Self::In::fmap(source, self.func.clone())
+        Self::In::fmap::<Out::T>(source, self.func.clone())
     }
 }

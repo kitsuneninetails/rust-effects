@@ -1,4 +1,4 @@
-use crate::{prelude::typeclasses::*, typeclasses::SyncSafe};
+use crate::prelude::*;
 
 impl<A: Monoid, E: Monoid> Monoid for Result<A, E> {
     fn empty() -> Self {
@@ -51,12 +51,11 @@ where
         m: Self,
         func: Self::AppFuncFn<Func, U>,
     ) -> Self::Out<U> {
-        func.and_then(|f| m.map(|t| f(t)))
+        func.and_then(|f| m.map(f))
     }
 }
 
 impl<T: SyncSafe, E: SyncSafe> Monad for Result<T, E> {
-    type MonadOut<U: crate::typeclasses::SyncSafe> = Self::Out<U>;
     fn bind<U: SyncSafe>(
         m: Self,
         func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,

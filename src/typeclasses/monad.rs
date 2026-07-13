@@ -16,14 +16,10 @@ use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor};
 /// context and allow the chain of events to be shortcut should the context demand
 /// it (such as null data no longer having functions run, etc.).
 ///
-/// To implement the `Monad` type class, a deriving type must first declare the
-/// 'FuncT' and `FunctorOut` types.  The 'FuncT' type is the type of data the Monad itself contains
-/// (as all MOn ad's must be type constructors), and 'FunctorOut' is the output
-/// of the `bind` function.  This is almost always the deriving type parameterized
-/// on `U` instead of `FuncT`.  Then, the `bind` function must be implemented.  
+/// To implement the `Monad` type class, the `bind` function must be implemented.  
 /// The first argument is the source type constructor, which will be the deriving
-/// type parameterized on `T`.  The second argument is the function to bind
-/// to the source, which should take data of type `Self::FuncT` and return the `Self::FunctorOut``
+/// type parameterized on `Self::T`.  The second argument is the function to bind
+/// to the source, which should take data of type `Self::T` and return the `Self::Out``
 /// type.  The behavior of the `bind` should be to apply to function to the source type
 /// constructor should the source's state allow it.  The return of the `bind` will
 /// then replace the source in the chain of calls, meaning the original source will
@@ -38,25 +34,23 @@ use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor};
 /// Example:
 /// ```rust
 /// use rust_effects::prelude::*;
+/// #[derive(Clone)]
 /// struct MyStruct<T>(T);
 ///
-/// impl<T, U> Functor<U> for MyStruct<T> {
-///   type FuncT = T;
-///   type FunctorOut = MyStruct<U>;
-///   fn fmap(m: Self, func: impl Fn(T) -> U + Send) -> Self::FunctorOut {
+/// impl<T: SyncSafe> Functor for MyStruct<T> {
+///   type T = T;
+///   type Out<U: SyncSafe> = MyStruct<U>;
+///   fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + Send) -> Self::Out<U> {
 ///     MyStruct(func(m.0))
 ///   }
 /// }
-/// impl<T, U> Applicative<U> for MyStruct<T> {
-///   type AppT = T;
+/// impl<T: SyncSafe> Applicative for MyStruct<T> {
 ///   fn pure(a: T) -> Self {
 ///     MyStruct(a)
 ///   }
 /// }
-/// impl<T: Send, U: Send> Monad<U> for MyStruct<T> {
-///     type FuncT = T;
-///     type FunctorOut = MyStruct<U>;
-///     fn bind(m: Self, func: impl FnOnce(T) -> Self::FunctorOut + Send) -> Self::FunctorOut {
+/// impl<T: SyncSafe> Monad for MyStruct<T> {
+///     fn bind<U: SyncSafe>(m: Self, func: impl FnOnce(Self::T) -> Self::Out<U> + Send) -> Self::Out<U> {
 ///         func(m.0)
 ///     }
 /// }
@@ -78,11 +72,10 @@ use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor};
 /// they will have better ability for type inference and be much easier to use
 /// effectively.
 pub trait Monad: Sized + Applicative + Functor {
-    type MonadOut<U: SyncSafe>: Monad + SyncSafe;
     fn bind<U: SyncSafe>(
         m: Self,
-        func: impl Fn(Self::T) -> Self::MonadOut<U> + SyncSafe,
-    ) -> Self::MonadOut<U>;
+        func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
+    ) -> Self::Out<U>;
     fn lift_m1<In, U: SyncSafe>(func: impl Fn(In::T) -> U + SyncSafe) -> impl Fn(In) -> Self
     where
         In: Monad<Out<U> = Self>,
@@ -93,7 +86,7 @@ pub trait Monad: Sized + Applicative + Functor {
         func: impl Fn(In1::T, In2::T) -> U + SyncSafe,
     ) -> impl Fn(In1, In2) -> Self
     where
-        In1: Monad<MonadOut<Self::T> = Self> + SyncSafe,
+        In1: Monad<Out<Self::T> = Self> + SyncSafe,
         In2: Monad<Out<U> = Self> + SyncSafe,
         In1::T: SyncSafe,
     {
@@ -101,17 +94,13 @@ pub trait Monad: Sized + Applicative + Functor {
             let fnc_tmp = func.clone();
             In1::bind::<Self::T>(in1, move |s1: In1::T| {
                 let tmp = fnc_tmp.clone();
-                let tmp2 = In2::fmap(in2.clone(), move |s2: In2::T| tmp(s1.clone(), s2));
-                tmp2
+                In2::fmap(in2.clone(), move |s2: In2::T| tmp(s1.clone(), s2))
             })
         }
     }
 }
 
-pub fn bind<'a, M: Monad, U: SyncSafe>(
-    m: M,
-    func: impl Fn(M::T) -> M::MonadOut<U> + SyncSafe + 'a,
-) -> M::MonadOut<U> {
+pub fn bind<M: Monad, U: SyncSafe>(m: M, func: impl Fn(M::T) -> M::Out<U> + SyncSafe) -> M::Out<U> {
     M::bind(m, func)
 }
 
@@ -130,7 +119,7 @@ pub fn bind<'a, M: Monad, U: SyncSafe>(
 ///
 /// ```rust
 /// use rust_effects::prelude::lift_m1;
-/// let nilable_add4 = lift_m1::<Option<_>, _>(|a| a + 4);
+/// let nilable_add4 = lift_m1::<Option<_>, _, _>(|a| a + 4);
 /// assert_eq!(nilable_add4(Some(3)), Some(7));
 /// assert_eq!(nilable_add4(None), None);
 /// ```
@@ -178,7 +167,7 @@ macro_rules! lift_m1 {
 ///
 /// ```rust
 /// use rust_effects::prelude::lift_m2;
-/// let nilable_add = lift_m2::<Option<_>, _, _>(|a, b| a + b);
+/// let nilable_add = lift_m2::<Option<_>, _, _, _>(|a, b| a + b);
 /// assert_eq!(nilable_add(Some(3), Some(4)), Some(7));
 /// assert_eq!(nilable_add(Some(3), None), None);
 /// ```
@@ -201,7 +190,7 @@ pub fn lift_m2<In1, In2, M, U: SyncSafe>(
     func: impl Fn(In1::T, In2::T) -> U + SyncSafe,
 ) -> impl Fn(In1, In2) -> M
 where
-    In1: Monad<MonadOut<M::T> = M> + SyncSafe,
+    In1: Monad<Out<M::T> = M> + SyncSafe,
     In1::T: Clone + SyncSafe,
     In2: Monad<Out<U> = M> + SyncSafe,
     M: Monad,

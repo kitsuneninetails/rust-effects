@@ -1,35 +1,34 @@
+use std::marker::PhantomData;
+
 use crate::typeclasses::{SyncSafe, free_effect::FreeEffect, monad::Monad};
 
-trait CloneableFn<T, U, In>: Fn(T) -> In::MonadOut<U> + Send + Sync
+trait CloneableFn<T, Out>: Fn(T) -> Out + Send + Sync
 where
-    In: Monad + Send,
+    Out: Monad + Send,
     T: Send,
-    U: SyncSafe,
 {
-    fn clone_box<'a>(&self) -> Box<dyn 'a + CloneableFn<T, U, In>>
+    fn clone_box<'a>(&self) -> Box<dyn 'a + CloneableFn<T, Out>>
     where
         Self: 'a;
 }
 
-impl<F, T, U, In> CloneableFn<T, U, In> for F
+impl<F, T, Out> CloneableFn<T, Out> for F
 where
-    In: Monad + Send,
+    Out: Monad + Send,
     T: Send,
-    U: SyncSafe,
-    F: Fn(T) -> In::MonadOut<U> + Clone + Send + Sync,
+    F: Fn(T) -> Out + Clone + Send + Sync,
 {
-    fn clone_box<'a>(&self) -> Box<dyn 'a + CloneableFn<T, U, In>>
+    fn clone_box<'a>(&self) -> Box<dyn 'a + CloneableFn<T, Out>>
     where
         Self: 'a,
     {
         Box::new(self.clone())
     }
 }
-impl<'a, T, U, In> Clone for Box<dyn 'a + CloneableFn<T, U, In>>
+impl<'a, T, Out> Clone for Box<dyn 'a + CloneableFn<T, Out>>
 where
-    In: 'a + Monad + Send,
+    Out: 'a + Monad + Send,
     T: 'a + Send,
-    U: 'a + SyncSafe,
 {
     fn clone(&self) -> Self {
         (**self).clone_box()
@@ -37,37 +36,39 @@ where
 }
 
 #[derive(Clone)]
-pub struct FreeBind<T, U, In>
+pub struct FreeBind<T, In, Out>
 where
-    In: 'static + Monad + Send,
+    In: Monad<T = T> + SyncSafe,
+    Out: 'static + Monad + Send,
     T: 'static + Send,
-    U: SyncSafe,
 {
-    func: Box<dyn CloneableFn<T, U, In>>,
+    func: Box<dyn CloneableFn<T, Out>>,
+    _ph: PhantomData<In>,
 }
 
-impl<T, U, In> FreeBind<T, U, In>
+impl<T, In, Out> FreeBind<T, In, Out>
 where
-    In: Monad + Send,
+    In: Monad<T = T> + SyncSafe,
+    Out: Monad + Send,
     T: Send,
-    U: SyncSafe,
 {
-    pub fn new(func: impl Fn(T) -> In::MonadOut<U> + SyncSafe) -> FreeBind<T, U, In> {
+    pub fn new(func: impl Fn(T) -> Out + SyncSafe) -> FreeBind<T, In, Out> {
         FreeBind {
             func: Box::new(func),
+            _ph: PhantomData,
         }
     }
 }
 
-impl<T, U, In> FreeEffect for FreeBind<T, U, In>
+impl<T, In, Out> FreeEffect for FreeBind<T, In, Out>
 where
-    In: Monad<T = T> + SyncSafe,
-    T: Send + 'static,
-    U: SyncSafe,
+    In: Monad<T = T, Out<Out::T> = Out> + SyncSafe,
+    Out: Monad + SyncSafe,
+    T: SyncSafe,
 {
     type In = In;
-    type Out = In::MonadOut<U>;
+    type Out = Out;
     fn fold(&self, source: Self::In) -> Self::Out {
-        Self::In::bind(source, self.func.clone())
+        Self::In::bind::<Out::T>(source, self.func.clone())
     }
 }

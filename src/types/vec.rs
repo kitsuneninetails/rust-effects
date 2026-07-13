@@ -1,4 +1,4 @@
-use crate::{prelude::typeclasses::*, typeclasses::SyncSafe};
+use crate::prelude::*;
 
 impl<A> Monoid for Vec<A> {
     fn empty() -> Self {
@@ -43,7 +43,6 @@ where
 }
 
 impl<T: SyncSafe> Monad for Vec<T> {
-    type MonadOut<U: crate::typeclasses::SyncSafe> = Self::Out<U>;
     fn bind<U: SyncSafe>(
         m: Self,
         func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,

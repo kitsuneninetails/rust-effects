@@ -1,4 +1,5 @@
-use crate::prelude::typeclasses::*;
+use crate::prelude::*;
+
 use futures::future::{BoxFuture, Shared, lazy};
 use futures_util::FutureExt;
 
@@ -67,21 +68,18 @@ where
 
 impl<T> Functor for CFuture<T>
 where
-    T: Send + Sync + Clone + 'static,
+    T: SyncSafe,
 {
     type T = T;
-    type Out<U: Send + Sync + Clone + 'static> = CFuture<U>;
-    fn fmap<U: Send + Sync + Clone + 'static>(
-        m: Self,
-        func: impl FnOnce(T) -> U + Send + 'static,
-    ) -> Self::Out<U> {
+    type Out<U: SyncSafe> = CFuture<U>;
+    fn fmap<U: SyncSafe>(m: Self, func: impl FnOnce(T) -> U + Send + 'static) -> Self::Out<U> {
         CFuture::new(m.map(func))
     }
 }
 
 impl<T> Applicative for CFuture<T>
 where
-    T: Send + Sync + Clone + 'static,
+    T: SyncSafe,
 {
     fn pure(a: T) -> Self {
         CFuture::lazy(a)
@@ -90,16 +88,10 @@ where
 
 impl<T> ApplicativeFunctor for CFuture<T>
 where
-    T: Send + Sync + Clone + 'static,
+    T: SyncSafe,
 {
-    type AppFuncFn<
-        Func: Fn(Self::T) -> U + Send + Sync + Clone + 'static,
-        U: Send + Sync + Clone + 'static,
-    > = CFuture<Func>;
-    fn seq<
-        Func: Fn(Self::T) -> U + Send + Sync + Clone + 'static,
-        U: Send + Sync + Clone + 'static,
-    >(
+    type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = CFuture<Func>;
+    fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
         m: Self,
         func: Self::AppFuncFn<Func, U>,
     ) -> Self::Out<U> {
@@ -110,12 +102,11 @@ where
 
 impl<T> Monad for CFuture<T>
 where
-    T: Send + Sync + Clone + 'static,
+    T: SyncSafe,
 {
-    type MonadOut<U: crate::typeclasses::SyncSafe> = Self::Out<U>;
-    fn bind<U: Send + Sync + Clone + 'static>(
+    fn bind<U: SyncSafe>(
         m: Self,
-        func: impl Fn(Self::T) -> Self::Out<U> + Send + Sync + Clone + 'static,
+        func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
     ) -> Self::Out<U> {
         CFuture::new(m.then(func))
     }

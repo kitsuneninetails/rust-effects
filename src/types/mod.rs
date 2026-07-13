@@ -14,12 +14,10 @@ impl Functor for () {
 }
 impl Applicative for () {
     fn pure(_a: ()) -> Self {
-        ()
     }
 }
 
 impl Monad for () {
-    type MonadOut<U: crate::typeclasses::SyncSafe> = Self::Out<U>;
     fn bind<U: SyncSafe>(
         m: Self,
         _func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
