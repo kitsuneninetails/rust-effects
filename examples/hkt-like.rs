@@ -1,24 +1,23 @@
+use lazy_static::lazy_static;
 use rust_effects::{
-    lift_m1, prelude::*, typeclasses::free_effect::free::new_free, types::cfuture::CFuture,
+    example_helper::{
+        employee_db::{
+            Department, Employee, EmployeeDb, EmploymentGrade, build_mock_employee_db_data,
+        },
+        mockdb::MockDb,
+        team_db::{Team, TeamDb, build_mock_team_db_data},
+    },
+    prelude::*,
 };
 
-pub fn foo<'a, M>(input: M) -> M::Out<u32>
-where
-    M: Monad<T = String> + Monoid + Applicative,
-    M::Out<u32>: Monad<T = u32> + Monoid,
-{
-    Monad::bind(input, |a| {
-        if a.len() % 2 == 1 {
-            M::Out::pure(a.len() as u32)
-        } else {
-            M::Out::empty()
-        }
-    })
+lazy_static! {
+    static ref team_db: MockDb = build_mock_team_db_data();
+    static ref employee_db: MockDb = build_mock_employee_db_data();
 }
 
-pub fn bar<F>(input: impl Functor<T = u32, Out<String> = F>) -> F
+pub fn create_new_employee<In, Out>(input: In) -> Out
 where
-    F: Functor<T = String> + Monoid + 'static,
+    In: Monad<T = Employee> + Monoid,
 {
     Functor::fmap(
         input,
@@ -30,45 +29,5 @@ where
 
 #[tokio::main]
 async fn main() {
-    println!(
-        "Should be '' (odd <= 3): {}",
-        bar(foo(Some("dog".to_string()))).map_or("No".to_string(), |s| s.to_string())
-    );
-    println!(
-        "Should be no (even): {}",
-        bar(foo(Some("crow".to_string()))).map_or("No".to_string(), |s| s.to_string())
-    );
-    println!(
-        "Should be (5) (odd > 3): {}",
-        bar(foo(Some("raven".to_string()))).map_or("No".to_string(), |s| s.to_string())
-    );
-    println!(
-        "Should be No (None): {}",
-        bar(foo(None::<String>)).map_or("No".to_string(), |s| s.to_string())
-    );
-
-    println!(
-        "Should be list(5, ''): {:?}",
-        bar(foo(vec!["donkey", "raven", "fox"]
-            .into_iter()
-            .map(|a| a.to_string())
-            .collect::<Vec<String>>()))
-    );
-    println!(
-        "Should be '' (Future even = 0 < 3): {:?}",
-        bar(foo(CFuture::lazy("donkey".to_string()))).await
-    );
-    println!(
-        "Should be (5): {:?}",
-        bar(foo(CFuture::lazy("tiger".to_string()))).await
-    );
-
-    let startv = vec!["dog", "cat", "fox", "crow", "raven", "pigeon", "donkey"];
-    let startv = lift_m1![Vec](str::to_string)(startv);
-
-    let free = new_free::<Vec<_>>()
-        .free_bind(|i: String| vec![(i.len() as u32), (i.matches("o").count() as u32)])
-        .free_bind(|i| if i <= 4 { vec![i] } else { vec![] })
-        .free_map(|i| i.to_string());
-    println!("FREE output: {:?}", free.fold_map(startv));
+    Mo
 }

@@ -8,3 +8,11 @@ pub mod semigroup;
 
 pub trait SyncSafe: Send + Sync + Clone + 'static {}
 impl<T> SyncSafe for T where T: Sync + Send + Clone + 'static {}
+
+#[macro_export]
+macro_rules! fx {
+    ($t:ty) => {
+        unsafe impl Send for $t {}
+        unsafe impl Sync for $t {}
+    };
+}

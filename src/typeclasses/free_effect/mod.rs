@@ -1,6 +1,7 @@
 pub mod effect_list;
 pub mod free;
 pub mod free_bind;
+pub mod free_macro;
 pub mod free_map;
 pub mod identity;
 
@@ -58,9 +59,9 @@ mod test {
         M: Monad<T = u32> + SyncSafe + Monoid,
     {
         if input % 3 == 0 {
-            M::pure(input + 4)
+            pure(input + 4)
         } else {
-            M::empty()
+            empty()
         }
     }
 
@@ -73,7 +74,7 @@ mod test {
         Out: Monad<T = String> + Monoid + SyncSafe,
     {
         new_free::<M>()
-            .free_bind(|a: &'static str| {
+            .free_bind(|a| {
                 if a.len() % 2 == 0 {
                     M2::pure(a.len() as u32)
                 } else {
@@ -81,7 +82,7 @@ mod test {
                 }
             })
             .free_bind(add_4_if_div_by_3::<M3>)
-            .free_bind(M4::pure)
+            .free_bind(pure::<M4>)
             .free_map(|a: u32| format!("{a}"))
     }
 

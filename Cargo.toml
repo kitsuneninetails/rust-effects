@@ -11,3 +11,4 @@ name="hkt-like"
 futures-util = "*"
 futures = {version = "*", features = ["std"] }
 tokio = { version = "*", features = ["full"] }
+lazy_static = "*"
