@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::ops::Index;
 use std::sync::{Arc, RwLock};
 
 use crate::example_helper::DbError;
@@ -7,14 +6,14 @@ use crate::fx;
 
 #[derive(Clone)]
 pub struct MockRow {
-    inner: HashMap<String, String>,
+    inner: Arc<RwLock<HashMap<String, String>>>,
     key: String,
 }
 
 impl MockRow {
-    pub fn new<S: ToString>(key: S) -> Self {
+    pub fn new(key: &str) -> Self {
         MockRow {
-            inner: HashMap::new(),
+            inner: Arc::new(RwLock::new(HashMap::new())),
             key: key.to_string(),
         }
     }
@@ -22,23 +21,19 @@ impl MockRow {
         &self.key
     }
 
-    pub fn add<S: ToString, V: ToString>(mut self, key: S, value: V) -> Self {
-        self.inner.insert(key.to_string(), value.to_string());
+    pub fn add(self, key: &str, value: &str) -> Self {
+        self.inner
+            .write()
+            .unwrap()
+            .insert(key.to_string(), value.to_string());
         self
     }
-    pub fn remove<S: ToString>(mut self, key: S) -> Self {
-        self.inner.remove(&key.to_string());
+    pub fn remove(self, key: &str) -> Self {
+        self.inner.write().unwrap().remove(&key.to_string());
         self
     }
-    pub fn get<S: ToString>(&self, key: S) -> Option<&String> {
-        self.inner.get(&key.to_string())
-    }
-}
-
-impl Index<String> for MockRow {
-    type Output = String;
-    fn index(&self, index: String) -> &Self::Output {
-        self.get(index).unwrap()
+    pub fn get(&self, key: &str) -> Option<String> {
+        self.inner.read().unwrap().get(&key.to_string()).cloned()
     }
 }
 
@@ -88,7 +83,7 @@ impl MockDb {
         }
     }
     #[allow(dead_code)]
-    pub fn remove<S: ToString>(&self, key: S) -> Result<MockRow, DbError> {
+    pub fn remove(&self, key: &str) -> Result<MockRow, DbError> {
         self.store
             .write()
             .unwrap()
@@ -96,7 +91,7 @@ impl MockDb {
             .ok_or(DbError::RecordNotFound)
     }
     #[allow(dead_code)]
-    pub fn get<S: ToString>(&self, key: S) -> Result<MockRow, DbError> {
+    pub fn get(&self, key: &str) -> Result<MockRow, DbError> {
         self.store
             .read()
             .unwrap()

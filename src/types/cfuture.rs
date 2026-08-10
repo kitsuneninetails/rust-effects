@@ -1,4 +1,6 @@
-use crate::prelude::*;
+use crate::{
+    prelude::*,
+};
 
 use futures::future::{BoxFuture, Shared, lazy};
 use futures_util::FutureExt;
@@ -8,7 +10,7 @@ pub struct CFuture<A> {
     inner: Shared<BoxFuture<'static, A>>,
 }
 
-impl<A: Clone + Send + Sync + 'static> CFuture<A> {
+impl<A: SyncSafe> CFuture<A> {
     pub fn lazy(val: A) -> CFuture<A> {
         CFuture::new(lazy(|_| val))
     }
@@ -20,10 +22,7 @@ impl<A: Clone + Send + Sync + 'static> CFuture<A> {
     }
 }
 
-impl<A> Future for CFuture<A>
-where
-    A: Clone + Send + Sync,
-{
+impl<A: SyncSafe> Future for CFuture<A> {
     type Output = A;
     fn poll(
         mut self: std::pin::Pin<&mut Self>,
@@ -33,13 +32,10 @@ where
     }
 }
 
-unsafe impl<A> Send for CFuture<A> where A: Clone + Send {}
-unsafe impl<A> Sync for CFuture<A> where A: Clone + Send {}
+unsafe impl<A: SyncSafe> Send for CFuture<A> {}
+unsafe impl<A: SyncSafe> Sync for CFuture<A> {}
 
-impl<A> Monoid for CFuture<A>
-where
-    A: Monoid + Clone + Sync + Send + 'static,
-{
+impl<A: SyncSafe + Monoid> Monoid for CFuture<A> {
     fn empty() -> Self {
         CFuture::lazy(A::empty())
     }
@@ -48,10 +44,7 @@ where
     }
 }
 
-impl<A> Semigroup for CFuture<A>
-where
-    A: Semigroup + Clone + Send + Sync + 'static,
-{
+impl<A: SyncSafe + Semigroup> Semigroup for CFuture<A> {
     fn combine(a: Self, b: Self) -> Self {
         let f = a
             .inner
@@ -66,10 +59,7 @@ where
     }
 }
 
-impl<T> Functor for CFuture<T>
-where
-    T: SyncSafe,
-{
+impl<T: SyncSafe> Functor for CFuture<T> {
     type T = T;
     type Out<U: SyncSafe> = CFuture<U>;
     fn fmap<U: SyncSafe>(m: Self, func: impl FnOnce(T) -> U + Send + 'static) -> Self::Out<U> {
@@ -77,19 +67,13 @@ where
     }
 }
 
-impl<T> Applicative for CFuture<T>
-where
-    T: SyncSafe,
-{
+impl<T: SyncSafe> Applicative for CFuture<T> {
     fn pure(a: T) -> Self {
         CFuture::lazy(a)
     }
 }
 
-impl<T> ApplicativeFunctor for CFuture<T>
-where
-    T: SyncSafe,
-{
+impl<T: SyncSafe> ApplicativeFunctor for CFuture<T> {
     type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = CFuture<Func>;
     fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
         m: Self,
@@ -100,10 +84,7 @@ where
     }
 }
 
-impl<T> Monad for CFuture<T>
-where
-    T: SyncSafe,
-{
+impl<T: SyncSafe> Monad for CFuture<T> {
     fn bind<U: SyncSafe>(
         m: Self,
         func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,

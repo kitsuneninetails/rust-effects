@@ -1,8 +1,10 @@
 pub mod applicative;
 pub mod applicative_functor;
 pub mod free_effect;
+pub mod fsync;
 pub mod functor;
 pub mod monad;
+pub mod monad_error;
 pub mod monoid;
 pub mod semigroup;
 

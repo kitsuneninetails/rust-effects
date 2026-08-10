@@ -101,13 +101,13 @@ impl Employee {
 impl From<Employee> for MockRow {
     fn from(value: Employee) -> Self {
         let mut row = MockRow::new("id")
-            .add("id", value.id)
-            .add("name", value.name)
-            .add("department", value.department.to_string())
-            .add("employment_grade", value.department.to_string())
+            .add("id", &value.id)
+            .add("name", &value.name)
+            .add("department", &value.department.to_string())
+            .add("employment_grade", &value.department.to_string())
             .add(
                 "subordinate_ids",
-                value
+                &value
                     .subordinate_ids
                     .into_iter()
                     .fold(String::new(), |acc, item| {
@@ -119,10 +119,10 @@ impl From<Employee> for MockRow {
                     }),
             );
         if let Some(val) = value.team_id {
-            row = row.add("team_id", val);
+            row = row.add("team_id", &val);
         }
         if let Some(val) = value.manager_id {
-            row = row.add("manager_id", val);
+            row = row.add("manager_id", &val);
         }
         row
     }
@@ -132,23 +132,20 @@ impl TryFrom<MockRow> for Employee {
     type Error = DbError;
     fn try_from(value: MockRow) -> Result<Self, Self::Error> {
         Ok(Employee::new(
-            &value.get("id").cloned().ok_or(DbError::CorruptedData)?,
-            &value.get("name").cloned().ok_or(DbError::CorruptedData)?,
+            &value.get("id").ok_or(DbError::CorruptedData)?,
+            &value.get("name").ok_or(DbError::CorruptedData)?,
             value
                 .get("department")
-                .cloned()
                 .ok_or(DbError::CorruptedData)?
                 .into(),
             value
                 .get("employment_grade")
-                .cloned()
                 .ok_or(DbError::CorruptedData)?
                 .into(),
-            value.get("team_id").map(|i| i.as_str()),
-            value.get("manager_id").map(|i| i.as_str()),
+            value.get("team_id").as_deref(),
+            value.get("manager_id").as_deref(),
             value
                 .get("subordinate_ids")
-                .cloned()
                 .ok_or(DbError::CorruptedData)?
                 .split(",")
                 .into_iter()
@@ -159,24 +156,16 @@ impl TryFrom<MockRow> for Employee {
 
 pub trait EmployeeDb {
     fn add_employee(&self, e: Employee) -> Result<(), DbError>;
-    fn change_employee_grade<T1: ToString>(
+    fn change_employee_grade(
         &self,
-        id: T1,
+        id: &str,
         new_employee_grade: EmploymentGrade,
     ) -> Result<Employee, DbError>;
-    fn remove_employee<T1: ToString>(&self, id: T1) -> Result<Employee, DbError>;
-    fn move_department<T1: ToString, T2: ToString>(
-        &self,
-        id: T1,
-        new_department: Department,
-    ) -> Result<Employee, DbError>;
-    fn change_team<T1: ToString, T2: ToString>(
-        &self,
-        id: T1,
-        new_team: Option<T2>,
-    ) -> Result<Employee, DbError>;
-    fn add_subordinate(&self, id: String, sub_id: String) -> Result<Employee, DbError>;
-    fn remove_subordinate(&self, id: String, sub_id: String) -> Result<Employee, DbError>;
+    fn remove_employee(&self, id: &str) -> Result<Employee, DbError>;
+    fn move_department(&self, id: &str, new_department: Department) -> Result<Employee, DbError>;
+    fn change_team(&self, id: &str, new_team: Option<&str>) -> Result<Employee, DbError>;
+    fn add_subordinate(&self, id: &str, sub_id: &str) -> Result<Employee, DbError>;
+    fn remove_subordinate(&self, id: &str, sub_id: &str) -> Result<Employee, DbError>;
 }
 
 impl EmployeeDb for MockDb {
@@ -184,9 +173,9 @@ impl EmployeeDb for MockDb {
         self.insert(MockRow::from(e))
     }
 
-    fn change_employee_grade<T1: ToString>(
+    fn change_employee_grade(
         &self,
-        id: T1,
+        id: &str,
         new_employee_grade: EmploymentGrade,
     ) -> Result<Employee, DbError> {
         self.get(id)
@@ -201,14 +190,10 @@ impl EmployeeDb for MockDb {
             .and_then(Employee::try_from)
     }
 
-    fn remove_employee<T1: ToString>(&self, id: T1) -> Result<Employee, DbError> {
+    fn remove_employee(&self, id: &str) -> Result<Employee, DbError> {
         self.remove(id).and_then(Employee::try_from)
     }
-    fn move_department<T1: ToString, T2: ToString>(
-        &self,
-        id: T1,
-        department: Department,
-    ) -> Result<Employee, DbError> {
+    fn move_department(&self, id: &str, department: Department) -> Result<Employee, DbError> {
         self.get(id)
             .and_then(Employee::try_from)
             .and_then(|emp| {
@@ -218,16 +203,12 @@ impl EmployeeDb for MockDb {
             .and_then(Employee::try_from)
     }
 
-    fn change_team<T1: ToString, T2: ToString>(
-        &self,
-        id: T1,
-        team_id: Option<T2>,
-    ) -> Result<Employee, DbError> {
+    fn change_team(&self, id: &str, team_id: Option<&str>) -> Result<Employee, DbError> {
         self.get(id)
             .and_then(Employee::try_from)
             .and_then(|emp| {
                 let new_emp = Employee {
-                    team_id: team_id.as_ref().map(T2::to_string),
+                    team_id: team_id.map(|i| i.to_string()),
                     ..emp
                 };
                 self.update(new_emp.into())
@@ -235,11 +216,11 @@ impl EmployeeDb for MockDb {
             .and_then(Employee::try_from)
     }
 
-    fn add_subordinate(&self, id: String, sub_id: String) -> Result<Employee, DbError> {
+    fn add_subordinate(&self, id: &str, sub_id: &str) -> Result<Employee, DbError> {
         self.get(id)
             .and_then(Employee::try_from)
             .and_then(|mut emp| {
-                if emp.subordinate_ids.insert(sub_id) {
+                if emp.subordinate_ids.insert(sub_id.to_string()) {
                     Err(DbError::Conflict)
                 } else {
                     self.update(emp.into())
@@ -248,11 +229,11 @@ impl EmployeeDb for MockDb {
             .and_then(Employee::try_from)
     }
 
-    fn remove_subordinate(&self, id: String, sub_id: String) -> Result<Employee, DbError> {
+    fn remove_subordinate(&self, id: &str, sub_id: &str) -> Result<Employee, DbError> {
         self.get(id)
             .and_then(Employee::try_from)
             .and_then(|mut emp| {
-                if emp.subordinate_ids.remove(&sub_id) {
+                if emp.subordinate_ids.remove(&sub_id.to_string()) {
                     Err(DbError::RecordNotFound)
                 } else {
                     self.update(emp.into())

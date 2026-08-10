@@ -153,7 +153,6 @@ impl Monoid for String {
     }
 }
 
-
 /// Global function for `empty`
 ///
 /// Calls the empty implementation for the type T.  T can be inferred if `empty` is called

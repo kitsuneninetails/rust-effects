@@ -2,8 +2,7 @@
 macro_rules! free {
     ($fn_name:tt,
         $ft1:ty => $f1:expr,
-        yield ($ot:ty) $yt:ty => $yf:expr)
-        => {
+        yield ($ot:ty) $yt:ty => $yf:expr) => {
         fn $fn_name<M0, M1, M2>() -> Free<impl FreeEffect<In = M0, Out = M2>>
         where
             M0: Monad<T = $ft1, Out<M1::T> = M1> + Monoid + SyncSafe,
@@ -16,8 +15,7 @@ macro_rules! free {
     ($fn_name:tt, 
         $ft1:ty => $f1:expr,
         $ft2:ty => $f2:expr,
-        yield ($ot:ty) $yt:ty => $yf:expr)
-        => {
+        yield ($ot:ty) $yt:ty => $yf:expr) => {
         fn $fn_name<M0, M1, M2, M3>() -> Free<impl FreeEffect<In = M0, Out = M3>>
         where
             M0: Monad<T = $ft1, Out<M1::T> = M1> + Monoid + SyncSafe,
@@ -32,8 +30,7 @@ macro_rules! free {
         $ft1:ty => $f1:expr,
         $ft2:ty => $f2:expr,
         $ft3:ty => $f3:expr, 
-        yield ($ot:ty) $yt:ty => $yf:expr)
-        => {
+        yield ($ot:ty) $yt:ty => $yf:expr) => {
         fn $fn_name<M0, M1, M2, M3, M4>() -> Free<impl FreeEffect<In = M0, Out = M4>>
         where
             M0: Monad<T = $ft1, Out<M1::T> = M1> + Monoid + SyncSafe,
@@ -54,8 +51,7 @@ macro_rules! free {
         $ft2:ty => $f2:expr,
         $ft3:ty => $f3:expr, 
         $ft4:ty => $f4:expr, 
-        yield ($ot:ty) $yt:ty => $yf:expr)
-        => {
+        yield ($ot:ty) $yt:ty => $yf:expr) => {
         fn $fn_name<M0, M1, M2, M3, M4, M5>() -> Free<impl FreeEffect<In = M0, Out = M5>>
         where
             M0: Monad<T = $ft1, Out<M1::T> = M1> + Monoid + SyncSafe,
@@ -72,14 +68,14 @@ macro_rules! free {
                 .free_bind($f4)
                 .free_map($yf)
         }
-    };    ($fn_name:tt, 
+    };
+    ($fn_name:tt, 
         $ft1:ty => $f1:expr,
         $ft2:ty => $f2:expr,
         $ft3:ty => $f3:expr, 
         $ft4:ty => $f4:expr, 
         $ft5:ty => $f5:expr, 
-        yield ($ot:ty) $yt:ty => $yf:expr)
-        => {
+        yield ($ot:ty) $yt:ty => $yf:expr) => {
         fn $fn_name<M0, M1, M2, M3, M4, M5, M6>() -> Free<impl FreeEffect<In = M0, Out = M6>>
         where
             M0: Monad<T = $ft1, Out<M1::T> = M1> + Monoid + SyncSafe,
@@ -140,7 +136,7 @@ mod test {
     async fn test_free_macro6() {
         free! {
             free_func,
-            String => 
+            String =>
                 |a| if a.len() % 2 == 0 {
                     pure::<M1>(a.len() as u32)
                 } else {
@@ -168,7 +164,7 @@ mod test {
         assert_eq!(out.await, "4".to_string());
         let out = free.fold_map(CFuture::lazy("donkey".to_string()));
         assert_eq!(out.await, "10".to_string());
-        
+
         let free = free_func();
         let out = free.fold_map(fmap(vec!["fox", "goat", "donkey"], str::to_string));
         assert_eq!(out, vec!["4".to_string(), "10".to_string()]);

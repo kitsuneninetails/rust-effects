@@ -1,4 +1,5 @@
 pub mod cfuture;
+pub mod io;
 pub mod option;
 pub mod result;
 pub mod vec;
@@ -13,8 +14,7 @@ impl Functor for () {
     }
 }
 impl Applicative for () {
-    fn pure(_a: ()) -> Self {
-    }
+    fn pure(_a: ()) -> Self {}
 }
 
 impl Monad for () {

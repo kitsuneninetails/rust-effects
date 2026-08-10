@@ -1,4 +1,4 @@
-use crate::prelude::*;
+use crate::{prelude::*, typeclasses::monad_error::MonadError};
 
 impl<A: Monoid> Monoid for Option<A> {
     fn empty() -> Self {
@@ -70,6 +70,22 @@ impl<T: SyncSafe> Monad for Option<T> {
     ) -> Self::Out<U> {
         m.and_then(func)
     }
+}
+
+impl<T: SyncSafe> MonadError for Option<T> {
+    type Error = ();
+    
+    fn on_error(
+        m: Self,
+        func: impl Fn(Self::Error) -> Self::Out<Self::T> + Send + 'static,
+    ) -> Self::Out<Self::T> {
+        m.or_else(|| func(()))
+    }
+    
+    fn error(_error: Self::Error) -> Self {
+        None
+    }
+    
 }
 
 #[cfg(test)]

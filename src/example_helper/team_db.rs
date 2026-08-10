@@ -1,8 +1,9 @@
 use std::collections::HashSet;
 
-use futures::future::ErrInto;
-
-use crate::{example_helper::{DbError, employee_db::Department, mockdb::MockRow}, fx};
+use crate::{
+    example_helper::{DbError, employee_db::Department, mockdb::MockRow},
+    fx,
+};
 
 use super::mockdb::MockDb;
 
@@ -13,7 +14,7 @@ pub struct Team {
     pub manager_id: String,
     pub member_ids: HashSet<String>,
 }
-fx!{Team}
+fx! {Team}
 
 impl Team {
     pub fn new(id: &str, department: Department, manager_id: &str, member_ids: Vec<&str>) -> Self {
@@ -32,12 +33,12 @@ impl Team {
 impl From<Team> for MockRow {
     fn from(value: Team) -> Self {
         MockRow::new("id")
-            .add("id", value.id)
-            .add("department", value.department.to_string())
-            .add("manager_id", value.manager_id)
+            .add("id", &value.id)
+            .add("department", &value.department.to_string())
+            .add("manager_id", &value.manager_id)
             .add(
                 "member_ids",
-                value
+                &value
                     .member_ids
                     .into_iter()
                     .fold(String::new(), |acc, item| {
@@ -55,19 +56,16 @@ impl TryFrom<MockRow> for Team {
     type Error = DbError;
     fn try_from(value: MockRow) -> Result<Self, Self::Error> {
         Ok(Team::new(
-            &value.get("id").cloned().ok_or(DbError::CorruptedData)?,
+            &value.get("id").ok_or(DbError::CorruptedData)?,
             value
                 .get("department")
-                .cloned()
                 .ok_or(DbError::CorruptedData)?
                 .into(),
             &value
                 .get("manager_id")
-                .cloned()
                 .ok_or(DbError::CorruptedData)?,
             value
-                .get("member_ids")
-                .cloned()
+            .get("member_ids")
                 .ok_or(DbError::CorruptedData)?
                 .split(",")
                 .into_iter()

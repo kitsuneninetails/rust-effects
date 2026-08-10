@@ -15,19 +15,17 @@ lazy_static! {
     static ref employee_db: MockDb = build_mock_employee_db_data();
 }
 
-pub fn create_new_employee<In, Out>(input: In) -> Out
-where
-    In: Monad<T = Employee> + Monoid,
-{
-    Functor::fmap(
-        input,
-        |a| {
-            if a > 3 { a.to_string() } else { "".to_string() }
-        },
-    )
-}
+// pub fn create_new_employee<In, Out>(input: In) -> Out
+// where
+//     In: Monad<T = Employee> + Monoid,
+// {
+//     Functor::fmap(
+//         input,
+//         |a| {
+//             if a > 3 { a.to_string() } else { "".to_string() }
+//         },
+//     )
+// }
 
 #[tokio::main]
-async fn main() {
-    Mo
-}
+async fn main() {}

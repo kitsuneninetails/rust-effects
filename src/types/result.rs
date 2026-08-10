@@ -1,4 +1,7 @@
-use crate::prelude::*;
+use crate::{
+    prelude::*,
+    typeclasses::{fsync::FSync, monad_error::MonadError},
+};
 
 impl<A: Monoid, E: Monoid> Monoid for Result<A, E> {
     fn empty() -> Self {
@@ -64,9 +67,29 @@ impl<T: SyncSafe, E: SyncSafe> Monad for Result<T, E> {
     }
 }
 
+impl<T: SyncSafe, E: SyncSafe> MonadError for Result<T, E> {
+    type Error = E;
+
+    fn on_error(m: Self, func: impl Fn(Self::Error) -> Self::Out<Self::T>) -> Self::Out<Self::T> {
+        m.or_else(func)
+    }
+
+    fn error(error: Self::Error) -> Self {
+        Err(error)
+    }
+}
+
+impl<T: SyncSafe, E: SyncSafe> FSync for Result<T, E> {
+    type Output = Result<T, E>;
+
+    fn run_async(func: impl Fn() -> Self::Output + Send + 'static) -> Self::Output {
+        func()
+    }
+}
+
 #[cfg(test)]
 mod test {
-    use crate::typeclasses::applicative_functor::seq;
+    use crate::typeclasses::{applicative_functor::seq, monad_error::on_error};
 
     use super::*;
 
@@ -161,5 +184,22 @@ mod test {
         assert!(new_func(Ok(3), Err(())).is_err());
         assert!(new_func(Err(()), Ok(4)).is_err());
         assert!(new_func(Err(()), Err(())).is_err());
+    }
+
+    fn ret_error(_i: u32) -> Result<u32, u32> {
+        Err(22)
+    }
+
+    #[test]
+    fn test_on_error() {
+        let start = pure::<Result<u32, u32>>(44);
+        let next = bind(start, ret_error);
+        let out = on_error(next, |err| Ok(err + 22));
+        assert_eq!(out, Ok(44));
+    }
+
+    #[test]
+    fn test_run_async() {
+        
     }
 }
