@@ -7,9 +7,9 @@ impl<A> Monoid for Vec<A> {
 }
 
 impl<A> Semigroup for Vec<A> {
-    fn combine(mut a: Self, b: Self) -> Self {
-        a.extend(b);
-        a
+    fn combine(mut self, b: Self) -> Self {
+        self.extend(b);
+        self
     }
 }
 

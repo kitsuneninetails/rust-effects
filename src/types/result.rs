@@ -13,16 +13,16 @@ impl<A: Monoid, E: Monoid> Monoid for Result<A, E> {
 }
 
 impl<A: Monoid, E: Monoid> Semigroup for Result<A, E> {
-    fn combine(a: Self, b: Self) -> Self {
-        match (a, b) {
+    fn combine(self, b: Self) -> Self {
+        match (self, b) {
             (Ok(t), Ok(u)) => Ok(combine(t, u)),
             (Ok(t), Err(_)) => Ok(A::combine(t, A::empty())),
             (Err(_), Ok(u)) => Ok(A::combine(u, A::empty())),
             (Err(e), Err(e2)) => Err(combine(e, e2)),
         }
     }
-    fn combine_m(a: Self, b: Self) -> Self {
-        match (a, b) {
+    fn combine_m(self, b: Self) -> Self {
+        match (self, b) {
             (Ok(t), Ok(u)) => Ok(combine_m(t, u)),
             (Ok(t), Err(_)) => Ok(A::combine_m(t, A::empty_m())),
             (Err(_), Ok(u)) => Ok(A::combine_m(u, A::empty_m())),
@@ -117,6 +117,7 @@ mod test {
 
     #[test]
     fn test_combine_result() {
+        assert_eq!(Ok::<_, u32>(3).combine(Ok(4)), Ok(7));
         assert_eq!(combine(Ok::<_, u32>(3), Ok(4)), Ok(7));
         assert_eq!(combine(Ok(3), Err(4)), Ok(3));
         assert_eq!(combine(Err(3), Ok(4)), Ok(4));

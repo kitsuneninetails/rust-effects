@@ -15,12 +15,12 @@ use crate::typeclasses::semigroup::Semigroup;
 /// use rust_effects::prelude::*;
 /// struct MyType(u32);
 /// impl Semigroup for MyType {
-///   fn combine(a: Self, b: Self) -> Self {
-///     MyType(a.0 + b.0)
+///   fn combine(self, b: Self) -> Self {
+///     MyType(self.0 + b.0)
 ///   }
 ///
-///   fn combine_m(a: Self, b: Self) -> Self {
-///     MyType(a.0 * b.0)
+///   fn combine_m(self, b: Self) -> Self {
+///     MyType(self.0 * b.0)
 ///   }
 /// }
 /// impl Monoid for MyType {
@@ -34,8 +34,8 @@ use crate::typeclasses::semigroup::Semigroup;
 ///
 /// assert_eq!(MyType::empty().0, 0);
 /// assert_eq!(MyType::empty_m().0, 1);
-/// assert_eq!(MyType::combine(MyType(3), MyType::empty()).0, 3);
-/// assert_eq!(MyType::combine_m(MyType(3), MyType::empty_m()).0, 3);
+/// assert_eq!(MyType(3).combine(MyType::empty()).0, 3);
+/// assert_eq!(MyType(3).combine_m(MyType::empty_m()).0, 3);
 /// ```
 pub trait Monoid: Semigroup {
     fn empty() -> Self;

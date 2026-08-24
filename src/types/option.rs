@@ -10,16 +10,16 @@ impl<A: Monoid> Monoid for Option<A> {
 }
 
 impl<A: Monoid> Semigroup for Option<A> {
-    fn combine(a: Self, b: Self) -> Self {
-        match (a, b) {
+    fn combine(self, b: Self) -> Self {
+        match (self, b) {
             (Some(t), Some(u)) => Some(combine(t, u)),
             (Some(t), None) => Some(A::combine(t, A::empty())),
             (None, Some(u)) => Some(A::combine(u, A::empty())),
             (None, None) => None,
         }
     }
-    fn combine_m(a: Self, b: Self) -> Self {
-        match (a, b) {
+    fn combine_m(self, b: Self) -> Self {
+        match (self, b) {
             (Some(t), Some(u)) => Some(combine_m(t, u)),
             (Some(t), None) => Some(A::combine_m(t, A::empty_m())),
             (None, Some(u)) => Some(A::combine_m(u, A::empty_m())),
@@ -112,6 +112,7 @@ mod test {
     }
     #[test]
     fn test_combine_option() {
+        assert_eq!(Some(3).combine(Some(4)), Some(7));
         assert_eq!(combine(Some(3), Some(4)), Some(7));
         assert_eq!(combine(Some(3), None), Some(3));
         assert_eq!(combine(None, Some(4)), Some(4));

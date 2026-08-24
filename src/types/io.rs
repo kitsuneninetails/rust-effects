@@ -49,14 +49,14 @@ unsafe impl<T: SyncSafe, E: SyncSafe> Send for IO<T, E> {}
 unsafe impl<T: SyncSafe, E: SyncSafe> Sync for IO<T, E> {}
 
 impl<T: SyncSafe + Monoid, E: SyncSafe + Monoid> Semigroup for IO<T, E> {
-    fn combine(a: Self, b: Self) -> Self {
-        let f = a
+    fn combine(self, b: Self) -> Self {
+        let f = self
             .inner
             .then(move |a_res| b.inner.map(move |b_res| combine(a_res, b_res)));
         IO::new(f)
     }
-    fn combine_m(a: Self, b: Self) -> Self {
-        let f = a
+    fn combine_m(self, b: Self) -> Self {
+        let f = self
             .inner
             .then(move |a_res| b.inner.map(move |b_res| combine_m(a_res, b_res)));
         IO::new(f)
@@ -172,6 +172,10 @@ mod test {
 
     #[tokio::test]
     async fn test_combine_future() {
+        assert_eq!(
+            IO::<_, u32>::lazy_ok(3).combine(IO::lazy_ok(4)).await,
+            Ok(7)
+        );
         assert_eq!(
             combine(IO::<_, u32>::lazy_ok(3), IO::lazy_ok(4)).await,
             Ok(7)

@@ -45,14 +45,14 @@ impl<A: SyncSafe + Monoid> Monoid for CFuture<A> {
 }
 
 impl<A: SyncSafe + Semigroup> Semigroup for CFuture<A> {
-    fn combine(a: Self, b: Self) -> Self {
-        let f = a
+    fn combine(self, b: Self) -> Self {
+        let f = self
             .inner
             .then(move |a_res| b.inner.map(move |b_res| A::combine(a_res, b_res)));
         CFuture::new(f)
     }
-    fn combine_m(a: Self, b: Self) -> Self {
-        let f = a
+    fn combine_m(self, b: Self) -> Self {
+        let f = self
             .inner
             .then(move |a_res| b.inner.map(move |b_res| A::combine_m(a_res, b_res)));
         CFuture::new(f)
@@ -135,6 +135,7 @@ mod test {
 
     #[tokio::test]
     async fn test_combine_future() {
+        assert_eq!(CFuture::lazy(3).combine(CFuture::lazy(4)).await, 7);
         assert_eq!(combine(CFuture::lazy(3), CFuture::lazy(4)).await, 7);
     }
     #[tokio::test]
