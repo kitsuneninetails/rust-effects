@@ -125,16 +125,14 @@ impl<T: SyncSafe, E: SyncSafe> MonadError for IO<T, E> {
 
 impl<T: SyncSafe, E: SyncSafe> FSync for IO<T, E> {
     type Output = Result<T, E>;
-    fn run_async(func: impl Fn() -> Self::Output + Send + 'static) -> Self::Output {
-        tokio::runtime::Runtime::new()
-            .unwrap()
-            .block_on(IO::run(func))
+    fn run_async(source: Self) -> impl Future<Output = Self::Output> {
+        source
     }
 }
 
 #[cfg(test)]
 mod test {
-    use crate::typeclasses::applicative_functor::seq;
+    use crate::typeclasses::{applicative_functor::seq, fsync::run_async};
 
     use super::*;
 
@@ -230,5 +228,13 @@ mod test {
             new_func(IO::<_, u32>::lazy_ok(3), IO::<_, u32>::lazy_ok(4)).await,
             Ok(7)
         );
+    }
+
+    #[tokio::test]
+    async fn test_run_async() {
+        let x = pure::<IO<u32, u32>>(4);
+        let x = fmap(x, |i| format!("{}", i));
+        let out = run_async(x);
+        assert_eq!(out.await.unwrap(), "4");
     }
 }

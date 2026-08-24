@@ -82,14 +82,14 @@ impl<T: SyncSafe, E: SyncSafe> MonadError for Result<T, E> {
 impl<T: SyncSafe, E: SyncSafe> FSync for Result<T, E> {
     type Output = Result<T, E>;
 
-    fn run_async(func: impl Fn() -> Self::Output + Send + 'static) -> Self::Output {
-        func()
+    fn run_async(source: Self) -> impl Future<Output = Self::Output> {
+        async { source }
     }
 }
 
 #[cfg(test)]
 mod test {
-    use crate::typeclasses::{applicative_functor::seq, monad_error::on_error};
+    use crate::typeclasses::{applicative_functor::seq, fsync::run_async, monad_error::on_error};
 
     use super::*;
 
@@ -198,8 +198,11 @@ mod test {
         assert_eq!(out, Ok(44));
     }
 
-    #[test]
-    fn test_run_async() {
-        
+    #[tokio::test]
+    async fn test_run_async() {
+        let x = pure::<Result<u32, u32>>(4);
+        let x = fmap(x, |i| format!("{}", i));
+        let out = run_async(x);
+        assert_eq!(out.await.unwrap(), "4");
     }
 }
