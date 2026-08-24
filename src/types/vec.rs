@@ -16,8 +16,8 @@ impl<A> Semigroup for Vec<A> {
 impl<T: SyncSafe> Functor for Vec<T> {
     type T = T;
     type Out<U: SyncSafe> = Vec<U>;
-    fn fmap<U: SyncSafe>(m: Self, func: impl Fn(T) -> U + Send) -> Self::Out<U> {
-        m.into_iter().map(func).collect()
+    fn fmap<U: SyncSafe>(self, func: impl Fn(T) -> U + Send) -> Self::Out<U> {
+        self.into_iter().map(func).collect()
     }
 }
 
@@ -33,21 +33,21 @@ where
 {
     type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = Vec<Func>;
     fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
-        m: Self,
+        self,
         func: Self::AppFuncFn<Func, U>,
     ) -> Self::Out<U> {
         func.iter()
-            .flat_map(|f| m.iter().map(|i| f(i.clone())).collect::<Vec<U>>())
+            .flat_map(|f| self.iter().map(|i| f(i.clone())).collect::<Vec<U>>())
             .collect()
     }
 }
 
 impl<T: SyncSafe> Monad for Vec<T> {
     fn bind<U: SyncSafe>(
-        m: Self,
+        self,
         func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
     ) -> Self::Out<U> {
-        m.into_iter().flat_map(func).collect()
+        self.into_iter().flat_map(func).collect()
     }
 }
 
@@ -77,6 +77,7 @@ mod test {
     }
     #[test]
     fn test_fmap_vec() {
+        assert_eq!(vec![3, 4].fmap(|i| i + 4), vec![7, 8]);
         assert_eq!(fmap(vec![3, 4], |i| i + 4), vec![7, 8]);
         assert_eq!(fmap(vec![], |i: u32| i + 4), vec![]);
     }
@@ -88,6 +89,7 @@ mod test {
     #[test]
     fn test_seq_vec() {
         let func = vec![|x| x + 2, |x| x + 3];
+        assert_eq!(vec![3u32, 4, 5].seq(func.clone()), vec![5, 6, 7, 6, 7, 8]);
         assert_eq!(seq(vec![3u32, 4, 5], func), vec![5, 6, 7, 6, 7, 8]);
     }
 
@@ -101,6 +103,10 @@ mod test {
 
     #[test]
     fn test_bind_vec() {
+        assert_eq!(
+            vec!["dog".to_string(), "crow".to_string()].bind(empty_if_even),
+            vec![3]
+        );
         assert_eq!(
             bind(vec!["dog".to_string(), "crow".to_string()], empty_if_even),
             vec![3]

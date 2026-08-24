@@ -62,8 +62,8 @@ impl<A: SyncSafe + Semigroup> Semigroup for CFuture<A> {
 impl<T: SyncSafe> Functor for CFuture<T> {
     type T = T;
     type Out<U: SyncSafe> = CFuture<U>;
-    fn fmap<U: SyncSafe>(m: Self, func: impl FnOnce(T) -> U + Send + 'static) -> Self::Out<U> {
-        CFuture::new(m.map(func))
+    fn fmap<U: SyncSafe>(self, func: impl FnOnce(T) -> U + Send + 'static) -> Self::Out<U> {
+        CFuture::new(self.map(func))
     }
 }
 
@@ -76,20 +76,20 @@ impl<T: SyncSafe> Applicative for CFuture<T> {
 impl<T: SyncSafe> ApplicativeFunctor for CFuture<T> {
     type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = CFuture<Func>;
     fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
-        m: Self,
+        self,
         func: Self::AppFuncFn<Func, U>,
     ) -> Self::Out<U> {
         let in_f = func;
-        CFuture::new(async { in_f.await(m.await) })
+        CFuture::new(async { in_f.await(self.await) })
     }
 }
 
 impl<T: SyncSafe> Monad for CFuture<T> {
     fn bind<U: SyncSafe>(
-        m: Self,
+        self,
         func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
     ) -> Self::Out<U> {
-        CFuture::new(m.then(func))
+        CFuture::new(self.then(func))
     }
 }
 
@@ -140,7 +140,7 @@ mod test {
     }
     #[tokio::test]
     async fn test_fmap_future() {
-        assert_eq!(fmap(pure::<CFuture<_>>(3), |i| i + 4).await, 7);
+        assert_eq!(pure::<CFuture<_>>(3).fmap(|i| i + 4).await, 7);
     }
     #[tokio::test]
     async fn test_pure_future() {
@@ -149,6 +149,7 @@ mod test {
     #[tokio::test]
     async fn test_seq_future() {
         let func = CFuture::lazy(|x| x + 4);
+        assert_eq!(CFuture::lazy(3).seq(func.clone()).await, 7);
         assert_eq!(seq(CFuture::lazy(3), func).await, 7);
     }
 
@@ -164,6 +165,10 @@ mod test {
     async fn test_bind_future() {
         assert_eq!(
             bind(pure::<CFuture<_>>("dog".to_string()), empty_if_even).await,
+            3
+        );
+        assert_eq!(
+            pure::<CFuture<_>>("dog".to_string()).bind(empty_if_even).await,
             3
         );
         assert_eq!(

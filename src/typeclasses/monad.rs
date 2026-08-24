@@ -40,8 +40,8 @@ use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor};
 /// impl<T: SyncSafe> Functor for MyStruct<T> {
 ///   type T = T;
 ///   type Out<U: SyncSafe> = MyStruct<U>;
-///   fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + Send) -> Self::Out<U> {
-///     MyStruct(func(m.0))
+///   fn fmap<U: SyncSafe>(self, func: impl Fn(Self::T) -> U + Send) -> Self::Out<U> {
+///     MyStruct(func(self.0))
 ///   }
 /// }
 /// impl<T: SyncSafe> Applicative for MyStruct<T> {
@@ -50,8 +50,8 @@ use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor};
 ///   }
 /// }
 /// impl<T: SyncSafe> Monad for MyStruct<T> {
-///     fn bind<U: SyncSafe>(m: Self, func: impl FnOnce(Self::T) -> Self::Out<U> + Send) -> Self::Out<U> {
-///         func(m.0)
+///     fn bind<U: SyncSafe>(self, func: impl FnOnce(Self::T) -> Self::Out<U> + Send) -> Self::Out<U> {
+///         func(self.0)
 ///     }
 /// }
 /// ```
@@ -73,7 +73,7 @@ use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor};
 /// effectively.
 pub trait Monad: Sized + Applicative + Functor {
     fn bind<U: SyncSafe>(
-        m: Self,
+        self,
         func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
     ) -> Self::Out<U>;
     fn lift_m1<In, U: SyncSafe>(func: impl Fn(In::T) -> U + SyncSafe) -> impl Fn(In) -> Self

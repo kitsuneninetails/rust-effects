@@ -31,8 +31,8 @@ impl<A: Monoid> Semigroup for Option<A> {
 impl<T: SyncSafe> Functor for Option<T> {
     type T = T;
     type Out<U: SyncSafe> = Option<U>;
-    fn fmap<U: SyncSafe>(m: Self, func: impl FnOnce(T) -> U + SyncSafe) -> Self::Out<U> {
-        m.map(func)
+    fn fmap<U: SyncSafe>(self, func: impl FnOnce(T) -> U + SyncSafe) -> Self::Out<U> {
+        self.map(func)
     }
 }
 
@@ -48,10 +48,10 @@ where
 {
     type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = Option<Func>;
     fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
-        m: Self,
+        self,
         func: Self::AppFuncFn<Func, U>,
     ) -> Self::Out<U> {
-        func.and_then(|f| m.map(f))
+        func.and_then(|f| self.map(f))
     }
 }
 
@@ -65,10 +65,10 @@ where
 // }
 impl<T: SyncSafe> Monad for Option<T> {
     fn bind<U: SyncSafe>(
-        m: Self,
+        self,
         func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
     ) -> Self::Out<U> {
-        m.and_then(func)
+        self.and_then(func)
     }
 }
 
@@ -125,6 +125,7 @@ mod test {
 
     #[test]
     fn test_fmap_option() {
+        assert_eq!(Some(3).fmap(|i| i + 4), Some(7));
         assert_eq!(fmap(Some(3), |i| i + 4), Some(7));
         assert_eq!(fmap(None, |i: u32| i + 4), None);
     }
@@ -138,6 +139,7 @@ mod test {
     fn test_seq_option() {
         let func = Some(|x| x + 2);
         let func_none = func.filter(|_| false);
+        assert_eq!(Some(3).seq(func), Some(5));
         assert_eq!(seq(Some(3), func), Some(5));
         assert!(seq(Some(3), func_none).is_none());
         assert!(seq(None, func).is_none());
@@ -154,6 +156,7 @@ mod test {
 
     #[test]
     fn test_bind_option() {
+        assert_eq!(Some("dog".to_string()).bind(empty_if_even), Some(3));
         assert_eq!(bind(Some("dog".to_string()), empty_if_even), Some(3));
         assert_eq!(bind(Some("crow".to_string()), empty_if_even), None);
         assert_eq!(bind(None::<String>, empty_if_even), None);

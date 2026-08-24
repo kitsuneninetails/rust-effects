@@ -37,8 +37,8 @@ use crate::typeclasses::functor::Functor;
 /// impl<T: SyncSafe> Functor for MyStruct<T> {
 ///   type T = T;
 ///   type Out<U: SyncSafe> = MyStruct<U>;
-///   fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + Send) -> Self::Out<U> {
-///     MyStruct(func(m.0))
+///   fn fmap<U: SyncSafe>(self, func: impl Fn(Self::T) -> U + SyncSafe) -> Self::Out<U> {
+///     MyStruct(func(self.0))
 ///   }
 /// }
 /// impl<T: SyncSafe> Applicative for MyStruct<T> {

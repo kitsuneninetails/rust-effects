@@ -9,8 +9,8 @@ use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor, m
 impl Functor for () {
     type T = ();
     type Out<U: SyncSafe> = ();
-    fn fmap<U: SyncSafe>(m: Self, _func: impl Fn(()) -> U + SyncSafe) -> Self::Out<U> {
-        m
+    fn fmap<U: SyncSafe>(self, _func: impl Fn(()) -> U + SyncSafe) -> Self::Out<U> {
+        self
     }
 }
 impl Applicative for () {
@@ -19,9 +19,9 @@ impl Applicative for () {
 
 impl Monad for () {
     fn bind<U: SyncSafe>(
-        m: Self,
+        self,
         _func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
     ) -> Self::Out<U> {
-        m
+        self
     }
 }

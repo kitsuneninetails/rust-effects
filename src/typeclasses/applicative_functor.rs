@@ -25,8 +25,8 @@ use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor};
 /// impl<T: SyncSafe> Functor for MyStruct<T> {
 ///   type T = T;
 ///   type Out<U: SyncSafe> = MyStruct<U>;
-///   fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + Send) -> Self::Out<U> {
-///     MyStruct(func(m.0))
+///   fn fmap<U: SyncSafe>(self, func: impl Fn(Self::T) -> U + Send) -> Self::Out<U> {
+///     MyStruct(func(self.0))
 ///   }
 /// }
 /// impl<T: SyncSafe> Applicative for MyStruct<T> {
@@ -38,10 +38,10 @@ use crate::typeclasses::{SyncSafe, applicative::Applicative, functor::Functor};
 /// {
 ///   type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = MyStruct<Func>;
 ///   fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
-///       m: Self,
+///       self,
 ///       func: Self::AppFuncFn<Func, U>,
 ///     ) -> Self::Out<U> {
-///     MyStruct(func.0(m.0))
+///     MyStruct(func.0(self.0))
 ///   }
 /// }
 /// ```
@@ -88,7 +88,7 @@ pub trait ApplicativeFunctor: Applicative {
     type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>: Functor<T = Func>;
 
     fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
-        m: Self,
+        self,
         func: Self::AppFuncFn<Func, U>,
     ) -> Self::Out<U>;
 }
@@ -128,7 +128,7 @@ mod test {
         fn add(a: u32) -> impl Fn(u32) -> u32 + SyncSafe {
             move |b| a + b
         }
-        let res = seq(CFuture::lazy(4), seq(CFuture::lazy(3), CFuture::lazy(add)));
+        let res = CFuture::lazy(4).seq(CFuture::lazy(3).seq(CFuture::lazy(add)));
         assert_eq!(res.await, 7);
     }
 

@@ -75,8 +75,8 @@ impl<T: SyncSafe + Monoid, E: SyncSafe + Monoid> Monoid for IO<T, E> {
 impl<T: SyncSafe, E: SyncSafe> Functor for IO<T, E> {
     type T = T;
     type Out<U: SyncSafe> = IO<U, E>;
-    fn fmap<U: SyncSafe>(m: Self, func: impl FnOnce(T) -> U + Send + 'static) -> Self::Out<U> {
-        IO::new(m.map_ok(func))
+    fn fmap<U: SyncSafe>(self, func: impl FnOnce(T) -> U + Send + 'static) -> Self::Out<U> {
+        IO::new(self.map_ok(func))
     }
 }
 
@@ -89,11 +89,11 @@ impl<T: SyncSafe, E: SyncSafe> Applicative for IO<T, E> {
 impl<T: SyncSafe, E: SyncSafe> ApplicativeFunctor for IO<T, E> {
     type AppFuncFn<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe> = IO<Func, E>;
     fn seq<Func: Fn(Self::T) -> U + SyncSafe, U: SyncSafe>(
-        m: Self,
+        self,
         func: Self::AppFuncFn<Func, U>,
     ) -> Self::Out<U> {
         let in_f = func;
-        IO::new(async { in_f.and_then(|f| m.map_ok(f)).await })
+        IO::new(async { in_f.and_then(|f| self.map_ok(f)).await })
     }
 }
 
@@ -102,10 +102,10 @@ where
     T: SyncSafe,
 {
     fn bind<U: SyncSafe>(
-        m: Self,
+        self,
         func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
     ) -> Self::Out<U> {
-        IO::new(m.and_then(func))
+        IO::new(self.and_then(func))
     }
 }
 
@@ -183,7 +183,7 @@ mod test {
     }
     #[tokio::test]
     async fn test_fmap_future() {
-        assert_eq!(fmap(pure::<IO<_, u32>>(3), |i| i + 4).await, Ok(7));
+        assert_eq!(pure::<IO<_, u32>>(3).fmap(|i| i + 4).await, Ok(7));
     }
     #[tokio::test]
     async fn test_pure_future() {
@@ -192,6 +192,7 @@ mod test {
     #[tokio::test]
     async fn test_seq_future() {
         let func = IO::<_, u32>::lazy_ok(|x| x + 4);
+        assert_eq!(IO::lazy_ok(3).seq(func.clone()).await, Ok(7));
         assert_eq!(seq(IO::lazy_ok(3), func).await, Ok(7));
     }
 
@@ -205,6 +206,7 @@ mod test {
 
     #[tokio::test]
     async fn test_bind_future() {
+        assert_eq!(pure::<IO<_, u32>>("dog").bind(empty_if_even).await, Ok(3));
         assert_eq!(bind(pure::<IO<_, u32>>("dog"), empty_if_even).await, Ok(3));
         assert_eq!(
             bind(pure::<IO<_, u32>>("crow"), empty_if_even).await,

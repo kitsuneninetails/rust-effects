@@ -34,15 +34,15 @@ use crate::typeclasses::SyncSafe;
 /// impl<T: SyncSafe> Functor for MyStruct<T> {
 ///   type T = T;
 ///   type Out<U: SyncSafe> = MyStruct<U>;
-///   fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + SyncSafe) -> Self::Out<U> {
-///     MyStruct(func(m.0))
+///   fn fmap<U: SyncSafe>(self, func: impl Fn(Self::T) -> U + SyncSafe) -> Self::Out<U> {
+///     MyStruct(func(self.0))
 ///   }
 /// }
 /// ```
 pub trait Functor {
     type T: SyncSafe;
     type Out<U: SyncSafe>: Functor + SyncSafe;
-    fn fmap<U: SyncSafe>(m: Self, func: impl Fn(Self::T) -> U + SyncSafe) -> Self::Out<U>;
+    fn fmap<U: SyncSafe>(self, func: impl Fn(Self::T) -> U + SyncSafe) -> Self::Out<U>;
 }
 
 /// Global `fmap` function
