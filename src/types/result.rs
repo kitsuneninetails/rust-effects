@@ -59,10 +59,7 @@ where
 }
 
 impl<T: SyncSafe, E: SyncSafe> Monad for Result<T, E> {
-    fn bind<U: SyncSafe>(
-        self,
-        func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe,
-    ) -> Self::Out<U> {
+    fn bind<U: SyncSafe>(self, func: impl Fn(Self::T) -> Self::Out<U> + SyncSafe) -> Self::Out<U> {
         self.and_then(func)
     }
 }
@@ -82,8 +79,8 @@ impl<T: SyncSafe, E: SyncSafe> MonadError for Result<T, E> {
 impl<T: SyncSafe, E: SyncSafe> FSync for Result<T, E> {
     type Output = Result<T, E>;
 
-    fn run_async(source: Self) -> impl Future<Output = Self::Output> {
-        async { source }
+    fn run_async(self) -> impl Future<Output = Self::Output> {
+        async { self }
     }
 }
 
@@ -208,5 +205,11 @@ mod test {
         let x = fmap(x, |i| format!("{}", i));
         let out = run_async(x);
         assert_eq!(out.await.unwrap(), "4");
+
+        let x = 
+            pure::<Result<u32, u32>>(4)
+                .fmap(|i| format!("{}", i))
+                .run_async();
+        assert_eq!(x.await.unwrap(), "4");
     }
 }

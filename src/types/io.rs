@@ -125,8 +125,8 @@ impl<T: SyncSafe, E: SyncSafe> MonadError for IO<T, E> {
 
 impl<T: SyncSafe, E: SyncSafe> FSync for IO<T, E> {
     type Output = Result<T, E>;
-    fn run_async(source: Self) -> impl Future<Output = Self::Output> {
-        source
+    fn run_async(self) -> impl Future<Output = Self::Output> {
+        self
     }
 }
 
